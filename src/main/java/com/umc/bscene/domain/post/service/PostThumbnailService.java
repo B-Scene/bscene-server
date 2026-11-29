@@ -2,6 +2,7 @@ package com.umc.bscene.domain.post.service;
 
 import com.umc.bscene.domain.post.event.PostVideoThumbnailRequestedEvent;
 import com.umc.bscene.global.media.enums.MediaCategory;
+import com.umc.bscene.global.media.service.MediaService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -16,7 +17,6 @@ import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
 import java.io.IOException;
-import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
@@ -37,12 +37,10 @@ public class PostThumbnailService {
 
     private final S3Client s3Client;
     private final PostService postService;
+    private final MediaService mediaService;
 
-    @Value("${aws.s3.bucket}")
+    @Value("${object-storage.bucket}")
     private String bucket;
-
-    @Value("${aws.s3.region}")
-    private String region;
 
     @Async("postThumbnailExecutor")
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -64,35 +62,9 @@ public class PostThumbnailService {
         }
     }
 
-    /*
-     * 요청 본문의 videoUrl은 사용자 입력이다. URL path를 그대로 S3 key로 쓰면 버킷 안의
-     * 임의 객체(다른 유저의 녹화본·프로필 등)를 받아 썸네일로 공개할 수 있으므로,
-     * 우리 버킷 호스트 + 게시물 미디어 접두사 + 영상 확장자인 경우에만 처리한다.
-     */
     private String validatedS3Key(String videoUrl) {
-        URI uri;
-        try {
-            uri = URI.create(videoUrl);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("영상 URL 형식이 올바르지 않습니다.", e);
-        }
-
-        String expectedHost = bucket + ".s3." + region + ".amazonaws.com";
-        if (!"https".equalsIgnoreCase(uri.getScheme())
-                || uri.getHost() == null
-                || !uri.getHost().equalsIgnoreCase(expectedHost)
-                || uri.getRawQuery() != null
-                || uri.getRawFragment() != null) {
-            throw new IllegalArgumentException("우리 S3에 업로드된 영상만 처리할 수 있습니다.");
-        }
-
-        String path = uri.getPath();
-        if (path == null || path.length() <= 1) {
-            throw new IllegalArgumentException("S3 객체 경로가 없습니다.");
-        }
-
-        String key = path.substring(1);
-        if (!key.startsWith(POST_MEDIA_PREFIX) || key.contains("/../") || !isVideoKey(key)) {
+        String key = mediaService.objectKey(videoUrl);
+        if (!key.startsWith(POST_MEDIA_PREFIX) || !isVideoKey(key)) {
             throw new IllegalArgumentException("게시물 영상 경로가 아닙니다.");
         }
         return key;
@@ -160,7 +132,7 @@ public class PostThumbnailService {
                 RequestBody.fromFile(thumbnailFile)
         );
 
-        return String.format("https://%s.s3.%s.amazonaws.com/%s", bucket, region, key);
+        return mediaService.fileUrl(key);
     }
 
     private void deleteQuietly(Path path) {

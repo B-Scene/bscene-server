@@ -1,6 +1,7 @@
 package com.umc.bscene.domain.session.service;
 
 import com.umc.bscene.domain.session.repository.SessionApplicationLinkRepository;
+import com.umc.bscene.global.media.service.MediaService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -13,7 +14,6 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
-import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
@@ -32,12 +32,10 @@ public class SessionPortfolioVideoThumbnailService {
     private final S3Client s3Client;
     private final SessionApplicationLinkRepository linkRepository;
     private final TransactionTemplate transactionTemplate;
+    private final MediaService mediaService;
 
-    @Value("${aws.s3.bucket}")
+    @Value("${object-storage.bucket}")
     private String bucket;
-
-    @Value("${aws.s3.region}")
-    private String region;
 
     @Async("sessionPortfolioPreviewExecutor")
     public void generateAsync(Long linkId, String videoUrl) {
@@ -51,8 +49,7 @@ public class SessionPortfolioVideoThumbnailService {
             String thumbnailUrl = uploadThumbnail(thumbnailFile);
             saveThumbnail(linkId, videoUrl, thumbnailUrl);
         } catch (Exception exception) {
-            log.warn("세션 포트폴리오 영상 썸네일 생성 실패: linkId={}, url={}",
-                    linkId, videoUrl, exception);
+            log.warn("세션 포트폴리오 영상 썸네일 생성 실패: linkId={}", linkId, exception);
         } finally {
             deleteQuietly(videoFile);
             deleteQuietly(thumbnailFile);
@@ -60,20 +57,7 @@ public class SessionPortfolioVideoThumbnailService {
     }
 
     private String validatedS3Key(String videoUrl) {
-        URI uri = URI.create(videoUrl);
-        String expectedHost = bucket + ".s3." + region + ".amazonaws.com";
-        if (!"https".equalsIgnoreCase(uri.getScheme())
-                || uri.getHost() == null
-                || !uri.getHost().equalsIgnoreCase(expectedHost)
-                || uri.getRawQuery() != null
-                || uri.getRawFragment() != null) {
-            throw new IllegalArgumentException("우리 S3에 업로드된 영상만 처리할 수 있습니다.");
-        }
-        String path = uri.getPath();
-        if (path == null || path.length() <= 1) {
-            throw new IllegalArgumentException("S3 객체 경로가 없습니다.");
-        }
-        String key = path.substring(1);
+        String key = mediaService.objectKey(videoUrl);
         if (!key.startsWith(PORTFOLIO_PREFIX) || !isVideoKey(key)) {
             throw new IllegalArgumentException("세션 포트폴리오 영상 경로가 아닙니다.");
         }
@@ -133,7 +117,7 @@ public class SessionPortfolioVideoThumbnailService {
                         .build(),
                 RequestBody.fromFile(thumbnailFile)
         );
-        return "https://" + bucket + ".s3." + region + ".amazonaws.com/" + key;
+        return mediaService.fileUrl(key);
     }
 
     private void saveThumbnail(Long linkId, String expectedUrl, String thumbnailUrl) {

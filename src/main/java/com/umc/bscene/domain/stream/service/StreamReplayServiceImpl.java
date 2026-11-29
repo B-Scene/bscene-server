@@ -48,11 +48,8 @@ public class StreamReplayServiceImpl implements StreamReplayService {
     private final FollowPort followPort;
     private final S3Presigner s3Presigner;
 
-    @Value("${aws.s3.bucket}")
+    @Value("${object-storage.recording-bucket}")
     private String bucket;
-
-    @Value("${aws.s3.region}")
-    private String region;
 
     /*
      * 방송 종료 화면에서 방송자가 "저장" 선택 시 호출.

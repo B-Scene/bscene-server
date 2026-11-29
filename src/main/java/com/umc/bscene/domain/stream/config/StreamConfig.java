@@ -178,7 +178,7 @@ public class StreamConfig {
             StreamReplayRepository streamReplayRepository,
             S3Client s3Client,
             @Qualifier("replayExpirationTaskScheduler") TaskScheduler replayExpirationTaskScheduler,
-            @Value("${aws.s3.bucket}") String bucket
+            @Value("${object-storage.recording-bucket}") String bucket
     ) {
         return new ReplayExpirationService(
                 streamReplayRepository,

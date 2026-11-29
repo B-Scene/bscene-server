@@ -82,7 +82,7 @@ public class RecordingUploadService {
     private final AudioStreamRepository audioStreamRepository;
     private final ReplayNotificationService replayNotificationService;
 
-    @Value("${aws.s3.bucket}")
+    @Value("${object-storage.recording-bucket}")
     private String bucket;
 
     /*
