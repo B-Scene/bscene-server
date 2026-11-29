@@ -163,12 +163,14 @@ oauth:
       login-per-minute: 30                           # /mobile/kakao, /apple 합산
       challenge-per-minute: 10                       # /mobile/apple/challenge
 
-aws:
-  s3:
-    bucket: ${AWS_S3_BUCKET}
-    region: ${AWS_REGION:ap-northeast-2}
-    access-key: ${AWS_ACCESS_KEY_ID}
-    secret-key: ${AWS_SECRET_ACCESS_KEY}
+object-storage:
+  endpoint: ${OBJECT_STORAGE_ENDPOINT:}
+  bucket: ${OBJECT_STORAGE_BUCKET:${AWS_S3_BUCKET:}}
+  recording-bucket: ${OBJECT_STORAGE_RECORDING_BUCKET:${object-storage.bucket}}
+  region: ${OBJECT_STORAGE_REGION:${AWS_REGION:ap-northeast-2}}
+  access-key-id: ${OBJECT_STORAGE_ACCESS_KEY_ID:${AWS_ACCESS_KEY_ID:}}
+  secret-key: ${OBJECT_STORAGE_SECRET_KEY:${AWS_SECRET_ACCESS_KEY:}}
+  media-base-url: ${OBJECT_STORAGE_MEDIA_BASE_URL:https://${object-storage.bucket}.s3.${object-storage.region}.amazonaws.com}
 
 notification:
   fcm:

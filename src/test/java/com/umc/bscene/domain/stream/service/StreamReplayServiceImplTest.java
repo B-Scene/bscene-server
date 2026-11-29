@@ -68,7 +68,6 @@ import static org.mockito.Mockito.when;
 class StreamReplayServiceImplTest {
 
     private static final String BUCKET = "test-bucket";
-    private static final String REGION = "ap-northeast-2";
 
     private static final Duration MARGIN = Duration.ofMinutes(10);
 
@@ -100,7 +99,6 @@ class StreamReplayServiceImplTest {
 
         // @Value 주입 필드는 단위 테스트에서 리플렉션으로 채운다
         ReflectionTestUtils.setField(service, "bucket", BUCKET);
-        ReflectionTestUtils.setField(service, "region", REGION);
     }
 
     // ---------------------------------------------------------------- helpers
