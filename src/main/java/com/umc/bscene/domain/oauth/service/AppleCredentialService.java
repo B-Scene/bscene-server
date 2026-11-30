@@ -205,6 +205,25 @@ public class AppleCredentialService implements AppleLoginCompletion {
         return credential;
     }
 
+    /**
+     * 회원 탈퇴: Apple 연결 해제(revoke)를 예약한다. 실제 revoke 호출은 정리 스케줄러(processDue)가 재시도와 함께 수행하며,
+     * 해제가 끝날 때까지 같은 Apple 계정의 재로그인은 APPLE_REVOCATION_PENDING으로 막힌다.
+     * 탈퇴 트랜잭션에서 소셜 연결(OauthAccount)도 지워지므로 revoke 시점의 가입 회원 보호 검사에 걸리지 않는다.
+     * 보관된 refresh token이 없으면(자격정보 도입 전 가입 등) 해제할 수 없으니 예약하지 않는다
+     * — 토큰 없이 예약하면 재시도 끝에 REVOKE_FAILED로 남아 재가입까지 영구히 막힌다.
+     */
+    @Transactional
+    public void queueRevocationOnWithdrawal(String providerUid) {
+        credentials.findByIdForUpdate(subjectHash(providerUid)).ifPresent(credential -> {
+            if (credential.getEncryptedRefreshToken() == null
+                    || credential.getState() == AppleCredentialState.REVOKE_PENDING
+                    || credential.getState() == AppleCredentialState.REVOKE_FAILED) {
+                return;
+            }
+            queueRevocation(credential);
+        });
+    }
+
     @Override
     public void reject(String attemptId) {
         safely(() -> independent.execute(status -> {

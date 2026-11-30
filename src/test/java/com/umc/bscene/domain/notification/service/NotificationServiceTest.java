@@ -287,6 +287,24 @@ class NotificationServiceTest {
     }
 
     @Test
+    void send_탈퇴한_수신자에게는_저장과_발송을_건너뛴다() {
+        TestPushMessage message = message(
+                null,
+                NotificationType.MESSAGE,
+                null,
+                null
+        );
+        User withdrawn = user(USER_ID);
+        withdrawn.withdraw();
+        when(userRepository.findById(USER_ID))
+                .thenReturn(Optional.of(withdrawn));
+
+        service.send(USER_ID, message);
+
+        verifyNoInteractions(notificationRepository, pushTokenRepository, pushPort);
+    }
+
+    @Test
     void send_알림_수신자가_존재하지_않으면_예외() {
         TestPushMessage message = message(
                 null,

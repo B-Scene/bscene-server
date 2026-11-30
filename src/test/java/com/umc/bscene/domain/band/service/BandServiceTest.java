@@ -361,6 +361,20 @@ class BandServiceTest {
     }
 
     @Test
+    void inviteMember_탈퇴한_사용자는_초대할_수_없다() {
+        when(bandRepository.findById(BAND_ID)).thenReturn(Optional.of(band(BAND_ID, OWNER_ID)));
+        User withdrawn = user(2L);
+        withdrawn.withdraw();
+        when(userRepository.findById(2L)).thenReturn(Optional.of(withdrawn));
+
+        BandException exception = assertThrows(BandException.class,
+                () -> service.inviteMember(OWNER_ID, BAND_ID, new BandMemberInviteRequest(2L, BandMemberType.MEMBER)));
+
+        assertEquals(BandErrorCode.INVITEE_NOT_FOUND, exception.getBaseResponseCode());
+        verify(bandMemberRepository, never()).save(any());
+    }
+
+    @Test
     void inviteMember_이미_밴드멤버면_예외() {
         when(bandRepository.findById(BAND_ID)).thenReturn(Optional.of(band(BAND_ID, OWNER_ID)));
         when(userRepository.findById(2L)).thenReturn(Optional.of(user(2L)));
@@ -544,6 +558,20 @@ class BandServiceTest {
 
         assertEquals(1, result.size());
         assertTrue(result.get(0).inviteAvailable());
+    }
+
+    @Test
+    void searchInviteTargets_탈퇴한_사용자는_후보에서_제외한다() {
+        when(bandRepository.findById(BAND_ID)).thenReturn(Optional.of(band(BAND_ID, OWNER_ID)));
+        User active = user(2L);
+        User withdrawn = user(3L);
+        withdrawn.withdraw();
+        when(userRepository.findByNameContaining("탈퇴")).thenReturn(List.of(active, withdrawn));
+        when(bandMemberRepository.findWithUserByBandIdAndUserIdIn(BAND_ID, List.of(2L))).thenReturn(List.of());
+
+        List<BandMemberSearchItem> result = service.searchInviteTargets(BAND_ID, "탈퇴");
+
+        assertEquals(List.of(2L), result.stream().map(BandMemberSearchItem::userId).toList());
     }
 
     // ---------- getMusicLink / saveMusicLink ----------

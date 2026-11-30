@@ -5,9 +5,11 @@ import com.umc.bscene.domain.chat.entity.ChatRoom;
 import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.Optional;
 import java.util.List;
+import java.time.LocalDateTime;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.Modifying;
 
 public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
     Optional<ChatRoom> findBySender_IdAndRecipient_IdAndSessionRecruitment_SessionRecruitmentId(
@@ -72,4 +74,13 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
     """)
     @IncludesPendingBands(reason = "지원서·채팅은 ACCEPTED 밴드의 모집에서만 파생된다")
     Optional<ChatRoom> findDetail(@Param("roomId") Long roomId);
+
+    // 회원 탈퇴 정리: 탈퇴자를 참여 중인 모든 대화방에서 나간 상태로 표시 (상대방의 대화 기록은 보존)
+    @Modifying
+    @Query("UPDATE ChatRoom r SET r.senderLeftAt = :now WHERE r.sender.id = :userId AND r.senderLeftAt IS NULL")
+    int leaveAllAsSender(@Param("userId") Long userId, @Param("now") LocalDateTime now);
+
+    @Modifying
+    @Query("UPDATE ChatRoom r SET r.recipientLeftAt = :now WHERE r.recipient.id = :userId AND r.recipientLeftAt IS NULL")
+    int leaveAllAsRecipient(@Param("userId") Long userId, @Param("now") LocalDateTime now);
 }

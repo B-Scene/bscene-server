@@ -5,8 +5,10 @@ import com.umc.bscene.domain.oauth.enums.SocialProvider;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.Modifying;
 
 import java.util.Optional;
+import java.util.List;
 
 public interface OauthAccountRepository extends JpaRepository<OauthAccount, Long> {
 
@@ -21,4 +23,11 @@ public interface OauthAccountRepository extends JpaRepository<OauthAccount, Long
             @Param("provider") SocialProvider provider,
             @Param("providerUid") String providerUid
     );
+
+    List<OauthAccount> findAllByUser_Id(Long userId);
+
+    // 회원 탈퇴 정리: 영속성 컨텍스트를 비우지 않는 벌크 연산 (탈퇴 트랜잭션의 다른 변경을 보존)
+    @Modifying
+    @Query("DELETE FROM OauthAccount a WHERE a.user.id = :userId")
+    void deleteAllByUserId(@Param("userId") Long userId);
 }

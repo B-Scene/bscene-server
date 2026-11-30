@@ -114,6 +114,11 @@ public class NotificationService {
                         NotificationErrorCode.RECEIVER_NOT_FOUND
                 ));
 
+        // 탈퇴 회원에게는 알림 내역을 쌓지 않는다 (탈퇴 직후 커밋된 다른 흐름의 알림, 남은 대화방의 메시지 알림 등)
+        if (receiver.isWithdrawn()) {
+            return;
+        }
+
         deletePreviousMessageNotification(receiverId, message);
 
         Notification notification = notificationRepository.save(

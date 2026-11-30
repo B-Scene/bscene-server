@@ -40,6 +40,9 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class BandVerifyService {
 
+    private static final String OWNER_WITHDRAWN_REASON = "신청자(오너) 회원 탈퇴";
+    private static final String SYSTEM_PROCESSOR = "SYSTEM";
+
     private final BandCreationRequestRepository bandCreationRequestRepository;
     private final BandRepository bandRepository;
     private final BandMemberRepository bandMemberRepository;
@@ -136,6 +139,26 @@ public class BandVerifyService {
         notifyAfterCommit(requesterId, BandPushMessage.verifyRejected(creationRequestId));
 
         return true;
+    }
+
+    /**
+     * 오너가 탈퇴했는데 넘겨받을 정식 멤버가 없는 검수 중 밴드를 정리한다.
+     * 검수 거절과 같은 삭제 경로를 타고, 검수 요청은 사유를 남겨 처리 완료로 닫는다
+     * (Discord 카드가 남아 있어도 이후 수락·거절 클릭은 "이미 처리됨"으로 끝난다).
+     * 신청자는 탈퇴했으므로 알림은 보내지 않는다.
+     */
+    @Transactional
+    public void discardByOwnerWithdrawal(Band band) {
+        Long bandId = band.getId();
+        if (!band.isPending()) {
+            throw new IllegalStateException("검수 중인 밴드만 오너 탈퇴로 삭제할 수 있습니다. bandId=" + bandId);
+        }
+
+        bandCreationRequestRepository.findByBand_IdAndResolvedAtIsNull(bandId)
+                .ifPresent(request -> request.markRejected(OWNER_WITHDRAWN_REASON, SYSTEM_PROCESSOR));
+        deleteBand(band);
+
+        eventPublisher.publishEvent(new BandChangedEvent(bandId));
     }
 
     // 검수 플로우 한정 삭제 — 검수 전(PENDING) 밴드가 만들 수 있는 연관 데이터

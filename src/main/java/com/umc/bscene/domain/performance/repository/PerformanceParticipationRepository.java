@@ -9,6 +9,7 @@ import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.Modifying;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -139,4 +140,9 @@ public interface PerformanceParticipationRepository extends JpaRepository<Perfor
             @Param("performanceId") Long performanceId,
             @Param("status") ParticipationStatus status
     );
+
+    // 회원 탈퇴 정리: 영속성 컨텍스트를 비우지 않는 벌크 연산 (탈퇴 트랜잭션의 다른 변경을 보존)
+    @Modifying
+    @Query("DELETE FROM PerformanceParticipation pp WHERE pp.user.id = :userId AND pp.status = :status")
+    void deleteAllByUserIdAndStatus(@Param("userId") Long userId, @Param("status") ParticipationStatus status);
 }

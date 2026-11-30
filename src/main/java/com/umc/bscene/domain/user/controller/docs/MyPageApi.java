@@ -205,6 +205,47 @@ public interface MyPageApi {
             @Parameter(hidden = true) AuthMember authMember
     );
 
+    @Operation(tags = "마이", summary = "회원 탈퇴",
+            description = """
+                    회원을 탈퇴합니다. 탈퇴 후에는 기존 액세스·리프레시 토큰을 사용할 수 없으므로 클라이언트에 저장된 토큰을 삭제합니다.
+                    같은 소셜 계정으로 다시 가입하면 새 회원으로 시작하며, Apple 계정은 연결 해제가 끝날 때까지 잠시 재로그인이 제한될 수 있습니다.
+
+                    - 계정: 이름은 "탈퇴한 사용자"로 바뀌고 로그인 연결 정보는 삭제됩니다.
+                    - 프로필: 팬·밴드 멤버·세션 프로필을 삭제해 닉네임을 다른 사용자가 쓸 수 있게 됩니다. 지원서는 비공개 처리되고 진행 중인 지원은 취소됩니다.
+                    - 콘텐츠: 작성한 댓글과 좋아요, 팔로우·관심·알림·검색 기록을 삭제합니다. 밴드의 게시물·공연·라이브 기록과 1:1 대화 기록은 남습니다.
+                    - 밴드 오너: 가장 먼저 합류한 정식 멤버에게 오너 권한이 넘어갑니다. 넘길 정식 멤버가 없으면 검수 중인 밴드는 삭제되고, 공개된 밴드는 기록을 남긴 채 초대와 모집 공고만 정리됩니다.
+                    - 본인이 예약한 라이브는 취소됩니다. 진행 중인 라이브에 송출자나 공동 진행자로 참여 중이면 탈퇴할 수 없습니다(LIVE409_10).
+                    """,
+            security = @SecurityRequirement(name = "bearerAuth"))
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "성공",
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(implementation = MyApiResponseSchemas.EmptyEnvelope.class),
+                            examples = {
+                                    @ExampleObject(name = "USER200_9", value = """
+                                            {
+                                              "isSuccess": true,
+                                              "status": 200,
+                                              "code": "USER200_9",
+                                              "message": "회원 탈퇴가 완료되었습니다.",
+                                              "result": null,
+                                              "timeStamp": "2026-11-30 21:00:00"
+                                            }
+                                            """)
+                            })),
+            @ApiResponse(responseCode = "401", ref = "#/components/responses/AuthenticationRequired"),
+            @ApiResponse(responseCode = "409", description = "상태 충돌",
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(implementation = ErrorResponse.class),
+                            examples = {
+                                    @ExampleObject(name = "LIVE409_10", ref = "#/components/examples/LIVE409_10"),
+                                    @ExampleObject(name = "USER409_3", ref = "#/components/examples/USER409_3")
+                            }))
+    })
+    ResponseEntity<SuccessResponse<Void>> withdraw(
+            @Parameter(hidden = true) AuthMember authMember
+    );
+
     @Operation(tags = "마이", summary = "공연 참여 기록 조회",
             description = "참여 완료 공연을 연도 필터와 0부터 시작하는 페이지로 조회합니다.",
             security = @SecurityRequirement(name = "bearerAuth"))

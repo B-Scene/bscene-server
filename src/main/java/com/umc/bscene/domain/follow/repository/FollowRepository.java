@@ -9,6 +9,7 @@ import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.Modifying;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -114,4 +115,9 @@ order by f.id desc
             @Param("cursor") Long cursor,
             Pageable pageable
     );
+
+    // 회원 탈퇴 정리: 영속성 컨텍스트를 비우지 않는 벌크 연산 (탈퇴 트랜잭션의 다른 변경을 보존)
+    @Modifying
+    @Query("DELETE FROM Follow f WHERE f.user.id = :userId")
+    void deleteAllByUserId(@Param("userId") Long userId);
 }

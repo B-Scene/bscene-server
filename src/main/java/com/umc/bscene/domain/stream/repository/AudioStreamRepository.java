@@ -240,4 +240,26 @@ where a.id = :id
             @Param("now") LocalDateTime now,
             @Param("reminderLimit") LocalDateTime reminderLimit
     );
+
+    // 회원 탈퇴 정리: 탈퇴자가 송출자인 라이브 ID 조회
+    @Query("select a.id from AudioStream a where a.broadcasterId = :broadcasterId and a.status = :status")
+    List<Long> findIdsByBroadcasterIdAndStatus(
+            @Param("broadcasterId") Long broadcasterId,
+            @Param("status") StreamStatus status
+    );
+
+    // 회원 탈퇴 정리: 예약 상태인 라이브만 원자적으로 취소 (enterRoom의 SCHEDULED -> OPEN 전환과의 경합 방지)
+    // 탈퇴 트랜잭션의 다른 변경을 보존해야 하므로 clearAutomatically를 켜지 않는다
+    @Modifying
+    @Query("""
+update AudioStream a
+set a.status = com.umc.bscene.domain.stream.enums.StreamStatus.CANCELED,
+    a.closedAt = :now
+where a.id in :ids
+    and a.status = com.umc.bscene.domain.stream.enums.StreamStatus.SCHEDULED
+""")
+    int cancelAllIfScheduled(
+            @Param("ids") Collection<Long> ids,
+            @Param("now") LocalDateTime now
+    );
 }

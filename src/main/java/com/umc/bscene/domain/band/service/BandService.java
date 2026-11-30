@@ -42,6 +42,7 @@ import com.umc.bscene.domain.band.response.code.BandErrorCode;
 import com.umc.bscene.domain.search.event.BandChangedEvent;
 import com.umc.bscene.domain.stream.exception.StreamException;
 import com.umc.bscene.domain.user.entity.User;
+import com.umc.bscene.domain.user.enums.UserStatus;
 import com.umc.bscene.domain.user.repository.UserRepository;
 import com.umc.bscene.global.response.CursorPage;
 import lombok.RequiredArgsConstructor;
@@ -220,7 +221,9 @@ public class BandService {
         Band band = getBand(bandId);
         validateManager(band, requesterId, BandErrorCode.BAND_MEMBER_INVITE_FORBIDDEN);
 
+        // 탈퇴·정지·휴면 계정은 초대 대상이 아니다
         User invitee = userRepository.findById(request.userId())
+                .filter(user -> user.getStatus() == UserStatus.ACTIVE)
                 .orElseThrow(() -> new BandException(BandErrorCode.INVITEE_NOT_FOUND));
 
         if (bandMemberRepository.existsByBand_IdAndUser_Id(bandId, invitee.getId())) {
@@ -314,7 +317,10 @@ public class BandService {
 
         getBand(bandId);
 
-        List<User> users = userRepository.findByNameContaining(normalizedKeyword);
+        // 탈퇴 회원은 이름이 "탈퇴한 사용자"로 바뀌어 남으므로 활동 중인 계정만 후보로 보여준다
+        List<User> users = userRepository.findByNameContaining(normalizedKeyword).stream()
+                .filter(user -> user.getStatus() == UserStatus.ACTIVE)
+                .toList();
 
         if (users.isEmpty()) {
             return List.of();

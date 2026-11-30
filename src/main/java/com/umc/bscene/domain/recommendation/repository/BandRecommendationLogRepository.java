@@ -30,4 +30,9 @@ public interface BandRecommendationLogRepository extends JpaRepository<BandRecom
     @Modifying
     @Query("DELETE FROM BandRecommendationLog l WHERE l.band.id = :bandId")
     void deleteAllByBandId(@Param("bandId") Long bandId);
+
+    // 회원 탈퇴 정리: 영속성 컨텍스트를 비우지 않는 벌크 연산 (탈퇴 트랜잭션의 다른 변경을 보존)
+    @Modifying
+    @Query("DELETE FROM BandRecommendationLog l WHERE l.user.id = :userId")
+    void deleteAllByUserId(@Param("userId") Long userId);
 }

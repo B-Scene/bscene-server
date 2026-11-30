@@ -10,6 +10,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.Modifying;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -185,4 +186,15 @@ public interface SessionRecruitmentRepository extends JpaRepository<SessionRecru
             @Param("now") LocalDateTime now,
             @Param("reminderLimit") LocalDateTime reminderLimit
     );
+
+    // 승계할 정식 멤버 없이 오너가 탈퇴한 밴드의 진행 중 공고 내리기 (soft delete)
+    @Modifying
+    @Query("""
+            UPDATE SessionRecruitment r
+            SET r.deletedAt = :now
+            WHERE r.band.id = :bandId
+              AND r.deletedAt IS NULL
+            """)
+    @IncludesPendingBands(reason = "id 스코프 정리 연산 - 공개 조회가 아니며 대상 밴드의 검수 상태와 무관하다")
+    int softDeleteAllByBandId(@Param("bandId") Long bandId, @Param("now") LocalDateTime now);
 }

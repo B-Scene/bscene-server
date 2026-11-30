@@ -225,4 +225,14 @@ where bm.user.id = :userId
 
     // 검수 거절/더미 교체로 밴드를 삭제할 때 소속 멤버 정리
     void deleteByBand_Id(Long bandId);
+
+    // 회원 탈퇴: 오너 권한을 넘겨받을 사람 - 가장 먼저 합류한 정식 멤버(탈퇴자 본인 제외)
+    Optional<BandMember> findFirstByBand_IdAndStatusAndMemberTypeAndUser_IdNotOrderByIdAsc(
+            Long bandId, BandMemberStatus status, BandMemberType memberType, Long excludedUserId);
+
+    // 회원 탈퇴: 탈퇴자의 모든 소속(초대 대기 포함)
+    List<BandMember> findAllByUser_Id(Long userId);
+
+    // 회원 탈퇴: 승계자 없이 운영이 멈춘 밴드의 수락 전 초대 정리
+    void deleteByBand_IdAndStatus(Long bandId, BandMemberStatus status);
 }

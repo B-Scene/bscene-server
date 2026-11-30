@@ -4,6 +4,7 @@ import com.umc.bscene.domain.user.entity.UserBlock;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.Modifying;
 
 import java.util.Set;
 
@@ -29,4 +30,9 @@ public interface UserBlockRepository extends JpaRepository<UserBlock, Long> {
             where b.blocker.id = :userId
             """)
     Set<Long> findAllBlockedIdsByBlockerId(@Param("userId") Long userId);
+
+    // 회원 탈퇴 정리: 탈퇴자가 차단했거나 차단당한 기록을 모두 삭제
+    @Modifying
+    @Query("DELETE FROM UserBlock ub WHERE ub.blocker.id = :userId OR ub.blocked.id = :userId")
+    void deleteAllInvolvingUser(@Param("userId") Long userId);
 }

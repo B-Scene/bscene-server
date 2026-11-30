@@ -9,9 +9,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.Modifying;
 
 import java.util.List;
 import java.util.Optional;
+import java.time.LocalDateTime;
 
 public interface SessionApplicationRepository extends JpaRepository<SessionApplication, Long> {
 
@@ -144,4 +146,19 @@ public interface SessionApplicationRepository extends JpaRepository<SessionAppli
             String purpose
     );
 
+    // 회원 탈퇴 정리: 지원서를 비공개 soft delete하고 실명 스냅샷(nickname)을 익명화한다
+    // (제출 이력·대화방이 지원서를 FK로 참조하므로 행은 남긴다)
+    @Modifying
+    @Query("""
+            UPDATE SessionApplication a
+            SET a.deletedAt = COALESCE(a.deletedAt, :now),
+                a.isPublic = false,
+                a.nickname = :anonymizedNickname
+            WHERE a.userId = :userId
+            """)
+    int withdrawAllByUserId(
+            @Param("userId") Long userId,
+            @Param("anonymizedNickname") String anonymizedNickname,
+            @Param("now") LocalDateTime now
+    );
 }

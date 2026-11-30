@@ -19,6 +19,9 @@ import java.time.LocalDateTime;
 @Table(name = "User")
 public class User extends BaseEntity {
 
+    // 탈퇴 회원의 표시 이름. 대화·지원 이력처럼 상대방에게 남는 기록에서 실명 대신 노출된다
+    public static final String WITHDRAWN_NAME = "탈퇴한 사용자";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -76,5 +79,17 @@ public class User extends BaseEntity {
             this.currentMode = UserMode.FAN;
         else if (this.currentMode.equals(UserMode.FAN))
             this.currentMode = UserMode.BAND;
+    }
+
+    // 회원 탈퇴: 행은 남기고(댓글·대화·신고 이력 등의 FK 보존) 상태 전환 + 실명 익명화.
+    // 생년월일·성별은 실명·연락처·소셜 식별자가 모두 지워진 뒤에는 개인을 특정할 수 없어 통계용으로 남긴다
+    public void withdraw() {
+        this.status = UserStatus.DELETED;
+        this.deletedAt = LocalDateTime.now();
+        this.name = WITHDRAWN_NAME;
+    }
+
+    public boolean isWithdrawn() {
+        return this.status == UserStatus.DELETED;
     }
 }

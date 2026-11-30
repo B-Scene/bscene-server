@@ -175,4 +175,19 @@ where sas.applicationSubmissionId = :sasId
     Optional<SessionApplicationSubmission>
     findFirstBySessionRecruitment_SessionRecruitmentIdAndSessionApplication_UserIdOrderByApplicationSubmissionIdDesc(
             Long recruitmentId, Long userId);
+
+    // 회원 탈퇴 정리: 탈퇴자의 진행 중 지원(PENDING, BAND_ACCEPTED)을 취소 처리
+    @Modifying
+    @Query("""
+            UPDATE SessionApplicationSubmission s
+            SET s.status = com.umc.bscene.domain.session.enums.ApplicationStatus.CANCELED
+            WHERE s.status IN :statuses
+              AND s.sessionApplication.sessionApplicationId IN (
+                  SELECT a.sessionApplicationId FROM SessionApplication a WHERE a.userId = :userId
+              )
+            """)
+    int cancelAllByApplicantUserId(
+            @Param("userId") Long userId,
+            @Param("statuses") Collection<ApplicationStatus> statuses
+    );
 }

@@ -9,6 +9,7 @@ import com.umc.bscene.domain.user.dto.request.SessionApplyConfirmRequest;
 import com.umc.bscene.domain.user.dto.request.SessionRecruitDecisionRequest;
 import com.umc.bscene.domain.user.dto.response.SessionApplyConfirmResponse;
 import com.umc.bscene.domain.user.service.UserService;
+import com.umc.bscene.domain.user.service.UserWithdrawalService;
 import com.umc.bscene.global.response.SuccessResponse;
 import com.umc.bscene.global.security.entity.AuthMember;
 import com.umc.bscene.support.StreamFixtures;
@@ -30,6 +31,9 @@ class SessionDecisionControllerTest {
     private UserService userService;
 
     @Mock
+    private UserWithdrawalService userWithdrawalService;
+
+    @Mock
     private StreamService streamService;
 
     @Mock
@@ -41,7 +45,7 @@ class SessionDecisionControllerTest {
 
     @BeforeEach
     void setUp() {
-        userController = new UserController(userService);
+        userController = new UserController(userService, userWithdrawalService);
         streamController = new StreamController(streamService, streamReplayService);
         authMember = new AuthMember(StreamFixtures.bandUser(7L));
     }
