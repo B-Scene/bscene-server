@@ -5,6 +5,16 @@ on:
     secrets:
       OCI_DEV_SSH_KEY:
         required: true
+      APPLE_BUNDLE_ID:
+        required: true
+      APPLE_TEAM_ID:
+        required: true
+      APPLE_KEY_ID:
+        required: true
+      APPLE_PRIVATE_KEY:
+        required: true
+      APPLE_CREDENTIAL_ENCRYPTION_KEY:
+        required: true
 
 jobs:
   deploy-oci-dev:
@@ -20,6 +30,11 @@ jobs:
           OCI_HOST: ${{ vars.OCI_DEV_HOST }}
           OCI_KNOWN_HOSTS: ${{ vars.OCI_DEV_KNOWN_HOSTS }}
           OCI_SSH_KEY: ${{ secrets.OCI_DEV_SSH_KEY }}
+          APPLE_BUNDLE_ID: ${{ secrets.APPLE_BUNDLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+          APPLE_PRIVATE_KEY: ${{ secrets.APPLE_PRIVATE_KEY }}
+          APPLE_CREDENTIAL_ENCRYPTION_KEY: ${{ secrets.APPLE_CREDENTIAL_ENCRYPTION_KEY }}
         run: |
           set -euo pipefail
           
@@ -36,7 +51,25 @@ jobs:
           printf '%s\n' "$OCI_SSH_KEY" > "$key"
           printf '%s\n' "$OCI_KNOWN_HOSTS" > "$hosts"
           
-          printf '%s\n' "$GITHUB_SHA" | ssh -T \
+          apple_settings=$(python3 - <<'PYTHON'
+          import json
+          import os
+
+          keys = (
+              "APPLE_BUNDLE_ID",
+              "APPLE_TEAM_ID",
+              "APPLE_KEY_ID",
+              "APPLE_PRIVATE_KEY",
+              "APPLE_CREDENTIAL_ENCRYPTION_KEY",
+          )
+          settings = {key: os.environ[key] for key in keys}
+          for key, value in settings.items():
+              if not value.strip():
+                  raise SystemExit(f"Missing deployment secret: {key}")
+          print(json.dumps(settings, ensure_ascii=True, separators=(",", ":")))
+          PYTHON
+          )
+          printf '%s\n' "${GITHUB_SHA}:apple-v1" "$apple_settings" | ssh -T \
             -o BatchMode=yes \
             -o IdentitiesOnly=yes \
             -o StrictHostKeyChecking=yes \
