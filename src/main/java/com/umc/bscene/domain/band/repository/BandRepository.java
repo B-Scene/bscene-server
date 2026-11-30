@@ -80,4 +80,8 @@ order by bm.id asc
             @Param("memberType") BandMemberType memberType,
             @Param("status") BandMemberStatus status
     );
+
+    // 회원 탈퇴 시 오너 권한 처리 대상 밴드
+    @IncludesPendingBands(reason = "회원 탈퇴의 오너 권한 처리 - 검수 중(PENDING)인 자기 밴드도 정리해야 한다")
+    List<Band> findAllByOwner_Id(Long ownerId);
 }

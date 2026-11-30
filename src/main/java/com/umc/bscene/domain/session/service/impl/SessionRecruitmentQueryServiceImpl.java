@@ -11,6 +11,7 @@ import com.umc.bscene.domain.session.dto.recruitment.response.SessionRecruitment
 import com.umc.bscene.domain.band.entity.Band;
 import com.umc.bscene.domain.band.repository.BandRepository;
 import com.umc.bscene.domain.band.exception.BandException;
+import com.umc.bscene.domain.band.policy.BandPermissionPolicy;
 import com.umc.bscene.domain.band.response.code.BandErrorCode;
 import com.umc.bscene.domain.session.entity.SessionRecruitmentView;
 import com.umc.bscene.domain.session.entity.SessionRecruitment;
@@ -50,6 +51,7 @@ public class SessionRecruitmentQueryServiceImpl implements SessionRecruitmentQue
     private final UserRepository userRepository;
     private final SessionRecruitmentSearchKeywordService searchKeywordService;
     private final BandRepository bandRepository;
+    private final BandPermissionPolicy bandPermissionPolicy;
 
     @Override
     @Transactional
@@ -225,7 +227,7 @@ public class SessionRecruitmentQueryServiceImpl implements SessionRecruitmentQue
     ) {
         Band band = bandRepository.findById(bandId)
                 .orElseThrow(() -> new BandException(BandErrorCode.BAND_NOT_FOUND));
-        if (!band.getOwner().getId().equals(userId)) {
+        if (!bandPermissionPolicy.canManage(band, userId)) {
             throw new SessionException(SessionErrorCode.BAND_PERMISSION_DENIED);
         }
 
@@ -272,7 +274,7 @@ public class SessionRecruitmentQueryServiceImpl implements SessionRecruitmentQue
                 .orElseThrow(() -> new SessionException(
                         SessionErrorCode.SESSION_RECRUITMENT_NOT_FOUND
                 ));
-        if (!recruitment.getBand().getOwner().getId().equals(userId)) {
+        if (!bandPermissionPolicy.canManage(recruitment.getBand(), userId)) {
             throw new SessionException(SessionErrorCode.BAND_PERMISSION_DENIED);
         }
 

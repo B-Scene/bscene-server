@@ -10,6 +10,7 @@ import java.util.Collection;
 import java.util.Set;
 import java.util.List;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Modifying;
 
 public interface SessionRecruitmentInterestRepository
         extends JpaRepository<SessionRecruitmentInterest, Long> {
@@ -51,4 +52,9 @@ public interface SessionRecruitmentInterestRepository
             @Param("cursorId") Long cursorId,
             Pageable pageable
     );
+
+    // 회원 탈퇴 정리: 영속성 컨텍스트를 비우지 않는 벌크 연산 (탈퇴 트랜잭션의 다른 변경을 보존)
+    @Modifying
+    @Query("DELETE FROM SessionRecruitmentInterest i WHERE i.user.id = :userId")
+    void deleteAllByUserId(@Param("userId") Long userId);
 }

@@ -44,4 +44,9 @@ public interface BandInteractionRepository extends JpaRepository<BandInteraction
                             @Param("interactedAt") LocalDateTime interactedAt,
                             @Param("dedupBefore") LocalDateTime dedupBefore,
                             @Param("now") LocalDateTime now);
+
+    // 회원 탈퇴 정리: 영속성 컨텍스트를 비우지 않는 벌크 연산 (탈퇴 트랜잭션의 다른 변경을 보존)
+    @Modifying
+    @Query("DELETE FROM BandInteraction bi WHERE bi.user.id = :userId")
+    void deleteAllByUserId(@Param("userId") Long userId);
 }

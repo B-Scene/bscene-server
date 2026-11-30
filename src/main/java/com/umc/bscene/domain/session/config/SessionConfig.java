@@ -13,8 +13,11 @@ import org.springframework.context.annotation.Configuration;
 public class SessionConfig {
 
     @Bean
-    public com.umc.bscene.domain.band.port.SessionPort SessionBandAdapter(SessionApplicationSubmissionRepository sessionApplicationSubmissionRepository) {
-        return new BandAdapter(sessionApplicationSubmissionRepository);
+    public com.umc.bscene.domain.band.port.SessionPort SessionBandAdapter(
+            SessionApplicationSubmissionRepository sessionApplicationSubmissionRepository,
+            SessionRecruitmentRepository sessionRecruitmentRepository
+    ) {
+        return new BandAdapter(sessionApplicationSubmissionRepository, sessionRecruitmentRepository);
     }
 
     @Bean

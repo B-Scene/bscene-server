@@ -84,4 +84,28 @@ where sm.user.id = :userId
             @Param("expected") StreamMemberStatus expected,
             @Param("target") StreamMemberStatus target
     );
+
+    // 회원 탈퇴 정리: 취소된 라이브의 진행자 행 전체 정리 (cancelReservation과 같은 규칙)
+    @Modifying
+    @Query("""
+    DELETE FROM StreamMember sm
+    WHERE sm.audioStream.id IN (
+        SELECT a.id FROM AudioStream a
+        WHERE a.id IN :streamIds
+          AND a.status = com.umc.bscene.domain.stream.enums.StreamStatus.CANCELED
+    )
+""")
+    void deleteAllOfCanceledStreams(@Param("streamIds") Collection<Long> streamIds);
+
+    // 회원 탈퇴 정리: 다른 사람이 예약한 라이브의 공동 진행 초대·확정 행 삭제 (진행·종료된 라이브의 이력은 보존)
+    @Modifying
+    @Query("""
+    DELETE FROM StreamMember sm
+    WHERE sm.user.id = :userId
+      AND sm.audioStream.id IN (
+          SELECT a.id FROM AudioStream a
+          WHERE a.status = com.umc.bscene.domain.stream.enums.StreamStatus.SCHEDULED
+      )
+""")
+    void deleteAllOfUserInScheduledStreams(@Param("userId") Long userId);
 }

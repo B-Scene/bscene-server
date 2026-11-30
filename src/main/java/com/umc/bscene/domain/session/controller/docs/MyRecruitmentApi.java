@@ -54,7 +54,7 @@ public interface MyRecruitmentApi {
     );
 
     @Operation(tags = "마이", summary = "내 밴드 모집 공고 관리 조회",
-            description = "밴드 오너가 자신의 공고를 조회합니다. 다음 페이지는 nextCursor를 cursorId로 전달합니다.",
+            description = "밴드의 오너 또는 정식 멤버가 밴드의 공고를 조회합니다. 다음 페이지는 nextCursor를 cursorId로 전달합니다.",
             security = @SecurityRequirement(name = "bearerAuth"))
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "성공",
@@ -100,7 +100,7 @@ public interface MyRecruitmentApi {
     );
 
     @Operation(tags = "마이", summary = "모집 공고 수정용 정보 조회",
-            description = "밴드 오너가 수정 화면에 표시할 현재 값을 조회합니다.",
+            description = "밴드의 오너 또는 정식 멤버가 수정 화면에 표시할 현재 값을 조회합니다.",
             security = @SecurityRequirement(name = "bearerAuth"))
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "성공",
@@ -144,7 +144,7 @@ public interface MyRecruitmentApi {
     );
 
     @Operation(tags = "마이", summary = "내 세션 모집 공고 수정",
-            description = "밴드 오너가 모집 공고를 수정합니다. 마감 일시는 현재보다 이후여야 합니다.",
+            description = "밴드의 오너 또는 정식 멤버가 모집 공고를 수정합니다. 마감 일시는 현재보다 이후여야 합니다.",
             security = @SecurityRequirement(name = "bearerAuth"),
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(mediaType = "application/json",
@@ -210,7 +210,7 @@ public interface MyRecruitmentApi {
     );
 
     @Operation(tags = "마이", summary = "내 세션 모집 공고 삭제",
-            description = "밴드 오너가 모집 공고를 삭제합니다.",
+            description = "밴드의 오너 또는 정식 멤버가 모집 공고를 삭제합니다.",
             security = @SecurityRequirement(name = "bearerAuth"))
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "성공",

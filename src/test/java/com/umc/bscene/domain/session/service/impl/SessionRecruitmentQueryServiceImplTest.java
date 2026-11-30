@@ -3,6 +3,8 @@ package com.umc.bscene.domain.session.service.impl;
 import com.umc.bscene.domain.auth.enums.onboarding.Genre;
 import com.umc.bscene.domain.auth.enums.onboarding.Region;
 import com.umc.bscene.domain.band.entity.Band;
+import com.umc.bscene.domain.band.policy.BandPermissionPolicy;
+import com.umc.bscene.domain.band.repository.BandMemberRepository;
 import com.umc.bscene.domain.band.repository.BandRepository;
 import com.umc.bscene.domain.session.entity.SessionRecruitment;
 import com.umc.bscene.domain.session.entity.SessionRecruitmentView;
@@ -54,6 +56,8 @@ class SessionRecruitmentQueryServiceImplTest {
     private SessionRecruitmentSearchKeywordService searchKeywordService;
     @Mock
     private BandRepository bandRepository;
+    @Mock
+    private BandMemberRepository bandMemberRepository;
 
     private SessionRecruitmentQueryServiceImpl service;
 
@@ -65,7 +69,8 @@ class SessionRecruitmentQueryServiceImplTest {
                 viewRepository,
                 userRepository,
                 searchKeywordService,
-                bandRepository
+                bandRepository,
+                new BandPermissionPolicy(bandMemberRepository)
         );
     }
 

@@ -42,6 +42,9 @@ order by bm.id ASC
 
     boolean existsByBand_IdAndUser_IdAndStatus(Long bandId, Long userId, BandMemberStatus status);
 
+    boolean existsByBand_IdAndUser_IdAndStatusAndMemberType(
+            Long bandId, Long userId, BandMemberStatus status, BandMemberType memberType);
+
     Optional<BandMember> findByBand_IdAndUser_Id(Long bandId, Long userId);
 
     // 밴드 멤버 목록 조회용 - part 조회 시 N+1을 피하기 위해 bandMemberProfile을 함께 fetch
@@ -222,4 +225,14 @@ where bm.user.id = :userId
 
     // 검수 거절/더미 교체로 밴드를 삭제할 때 소속 멤버 정리
     void deleteByBand_Id(Long bandId);
+
+    // 회원 탈퇴: 오너 권한을 넘겨받을 사람 - 가장 먼저 합류한 정식 멤버(탈퇴자 본인 제외)
+    Optional<BandMember> findFirstByBand_IdAndStatusAndMemberTypeAndUser_IdNotOrderByIdAsc(
+            Long bandId, BandMemberStatus status, BandMemberType memberType, Long excludedUserId);
+
+    // 회원 탈퇴: 탈퇴자의 모든 소속(초대 대기 포함)
+    List<BandMember> findAllByUser_Id(Long userId);
+
+    // 회원 탈퇴: 승계자 없이 운영이 멈춘 밴드의 수락 전 초대 정리
+    void deleteByBand_IdAndStatus(Long bandId, BandMemberStatus status);
 }

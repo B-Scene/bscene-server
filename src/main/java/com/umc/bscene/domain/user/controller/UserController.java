@@ -22,6 +22,7 @@ import com.umc.bscene.domain.user.exception.UserException;
 import com.umc.bscene.domain.user.response.code.UserErrorCode;
 import com.umc.bscene.domain.user.response.code.UserSuccessCode;
 import com.umc.bscene.domain.user.service.UserService;
+import com.umc.bscene.domain.user.service.UserWithdrawalService;
 import com.umc.bscene.global.response.CursorPage;
 import com.umc.bscene.global.response.SuccessResponse;
 import com.umc.bscene.global.security.entity.AuthMember;
@@ -38,6 +39,7 @@ import org.springframework.web.bind.annotation.*;
 public class UserController implements MyPageApi {
 
     private final UserService userService;
+    private final UserWithdrawalService userWithdrawalService;
 
     // 마이페이지 조회 API (팬/밴드 모드 공용 엔드포인트)
     @GetMapping("/me")
@@ -63,6 +65,17 @@ public class UserController implements MyPageApi {
         }
 
         return response;
+    }
+
+    // 회원 탈퇴 API (처리 정책은 UserWithdrawalService 참고)
+    @DeleteMapping("/me")
+    public ResponseEntity<SuccessResponse<Void>> withdraw(
+            @AuthenticationPrincipal AuthMember authMember
+    ) {
+        userWithdrawalService.withdraw(authMember.getUser().getId());
+        SuccessResponse<Void> successResponse = SuccessResponse.of((Void) null, UserSuccessCode.USER_WITHDRAW_SUCCESS);
+
+        return ResponseEntity.status(successResponse.getStatus()).body(successResponse);
     }
 
     // 내가 속한 밴드 프로필과 나의 팬모드 프로필을 목록 조회.

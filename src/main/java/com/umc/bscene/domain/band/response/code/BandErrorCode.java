@@ -22,7 +22,7 @@ public enum BandErrorCode implements BaseResponseCode {
     CANNOT_REMOVE_OWNER(FORBIDDEN, "BAND403_2", "밴드 오너는 제거할 수 없습니다."),
     BAND_PERMISSION_DENIED(FORBIDDEN, "BAND403_3", "밴드 멤버만 사용할 수 있는 기능입니다."),
     NOT_BAND_MEMBER(FORBIDDEN, "MUSIC403_1", "음원 링크를 수정할 권한이 없어요."),
-    BAND_MEMBER_INVITE_FORBIDDEN(FORBIDDEN, "MEMBER403_2", "멤버 초대는 밴드 리더만 할 수 있어요."),
+    BAND_MEMBER_INVITE_FORBIDDEN(FORBIDDEN, "MEMBER403_2", "멤버 초대는 밴드 오너 또는 정식 멤버만 할 수 있어요."),
     NOT_INVITED_MEMBER(FORBIDDEN, "MEMBER403_1", "초대받은 본인만 응답할 수 있어요."),
     PROFILE_ACTIVATION_FORBIDDEN(FORBIDDEN, "MEMBER403_2", "프로필 소유자만 활성화 여부를 업데이트할 수 있습니다."),
     // 멤버는 맞지만 해당 밴드 프로필로 전환되지 않은 상태 - FE가 모드 전환 후 재시도할 수 있는 복구 가능 403

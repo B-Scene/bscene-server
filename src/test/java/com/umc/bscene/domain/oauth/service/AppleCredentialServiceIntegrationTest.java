@@ -162,6 +162,43 @@ class AppleCredentialServiceIntegrationTest {
     }
 
     @Test
+    void revokeAppleConnectionAfterWithdrawalRemovesTheSocialAccount() {
+        VerifiedSocialIdentity identity = identity("withdrawn");
+        User user = registerUser(identity);
+        saveCredential(identity, AppleCredentialState.ACTIVE, user.getId());
+
+        // 탈퇴 트랜잭션: 연결 해제 예약 + 소셜 연결 삭제 + 회원 상태 전환
+        transaction.executeWithoutResult(status -> {
+            service.queueRevocationOnWithdrawal(identity.providerUid());
+            accounts.deleteAllByUserId(user.getId());
+            users.findById(user.getId()).orElseThrow().withdraw();
+        });
+        assertThat(credential(identity).getState()).isEqualTo(AppleCredentialState.REVOKE_PENDING);
+        assertThat(credential(identity).getUserId()).isNull();
+
+        service.processDue();
+
+        verify(tokenClient).revoke(TOKENS.refreshToken());
+        assertThat(credential(identity).getState()).isEqualTo(AppleCredentialState.CLEARED);
+        assertThat(credential(identity).getEncryptedRefreshToken()).isNull();
+        assertThat(credential(identity).getProviderUid()).isNull();
+    }
+
+    @Test
+    void doNotQueueWithdrawalRevocationWithoutStoredRefreshToken() {
+        VerifiedSocialIdentity identity = identity("withdrawn-without-token");
+        User user = registerUser(identity);
+        saveCredential(identity, AppleCredentialState.ACTIVE, user.getId());
+        mutateCredential(identity, credential -> credential.setEncryptedRefreshToken(null));
+
+        transaction.executeWithoutResult(status -> service.queueRevocationOnWithdrawal(identity.providerUid()));
+
+        // 토큰 없이 예약하면 재시도 끝에 REVOKE_FAILED로 남아 같은 Apple 계정의 재가입을 영구히 막는다
+        assertThat(credential(identity).getState()).isEqualTo(AppleCredentialState.ACTIVE);
+        verify(tokenClient, never()).revoke(anyString());
+    }
+
+    @Test
     void keepActiveCredentialWhenAnotherLoginAttemptIsRejected() {
         VerifiedSocialIdentity identity = identity("existing");
         User user = registerUser(identity);

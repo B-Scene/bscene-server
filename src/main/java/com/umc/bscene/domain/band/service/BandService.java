@@ -27,6 +27,7 @@ import com.umc.bscene.domain.band.enums.BandMemberStatus;
 import com.umc.bscene.domain.band.enums.BandMemberType;
 import com.umc.bscene.domain.band.enums.BandStatus;
 import com.umc.bscene.domain.band.exception.BandException;
+import com.umc.bscene.domain.band.policy.BandPermissionPolicy;
 import com.umc.bscene.domain.band.port.FollowPort;
 import com.umc.bscene.domain.band.port.NotifyPort;
 import com.umc.bscene.domain.band.port.PerformancePort;
@@ -41,6 +42,7 @@ import com.umc.bscene.domain.band.response.code.BandErrorCode;
 import com.umc.bscene.domain.search.event.BandChangedEvent;
 import com.umc.bscene.domain.stream.exception.StreamException;
 import com.umc.bscene.domain.user.entity.User;
+import com.umc.bscene.domain.user.enums.UserStatus;
 import com.umc.bscene.domain.user.repository.UserRepository;
 import com.umc.bscene.global.response.CursorPage;
 import lombok.RequiredArgsConstructor;
@@ -74,6 +76,7 @@ public class BandService {
     private final ApplicationEventPublisher eventPublisher;
     private final BandMemberProfileService bandMemberProfileService;
     private final BandVerifyMessenger bandVerifyMessenger;
+    private final BandPermissionPolicy bandPermissionPolicy;
 
     // 밴드 개설 (요청자가 오너가 됨, 이 밴드에서 사용할 멤버 프로필 선택)
     @Transactional
@@ -161,7 +164,7 @@ public class BandService {
         return BandDetailResponse.of(band, followerCount, isFollowing, liveId);
     }
 
-    // 밴드 프로필 수정
+    // 밴드 프로필 수정 (오너 또는 정식 멤버)
     @Transactional
     public BandProfileResponse updateBandProfile(
             Long requesterId,
@@ -169,7 +172,7 @@ public class BandService {
             BandUpdateRequest request
     ) {
         Band band = getBand(bandId);
-        validateOwner(band, requesterId, BandErrorCode.NOT_BAND_OWNER);
+        validateManager(band, requesterId, BandErrorCode.BAND_PERMISSION_DENIED);
 
         if (request.name() != null
                 && !request.name().equals(band.getName())
@@ -212,13 +215,15 @@ public class BandService {
         return BandProfileResponse.of(band, followerCount, memberCount, performanceCount);
     }
 
-    // 밴드 멤버 초대 (오너만 가능)
+    // 밴드 멤버 초대 (오너 또는 정식 멤버)
     @Transactional
     public BandMemberResponse inviteMember(Long requesterId, Long bandId, BandMemberInviteRequest request) {
         Band band = getBand(bandId);
-        validateOwner(band, requesterId, BandErrorCode.BAND_MEMBER_INVITE_FORBIDDEN);
+        validateManager(band, requesterId, BandErrorCode.BAND_MEMBER_INVITE_FORBIDDEN);
 
+        // 탈퇴·정지·휴면 계정은 초대 대상이 아니다
         User invitee = userRepository.findById(request.userId())
+                .filter(user -> user.getStatus() == UserStatus.ACTIVE)
                 .orElseThrow(() -> new BandException(BandErrorCode.INVITEE_NOT_FOUND));
 
         if (bandMemberRepository.existsByBand_IdAndUser_Id(bandId, invitee.getId())) {
@@ -275,17 +280,23 @@ public class BandService {
         deleteBandMemberAndOrphanProfile(bandMember);
     }
 
-    // 밴드 멤버 제거/초대 취소 (오너만 가능)
+    // 초대 취소 / 밴드 멤버 내보내기
+    // 수락 전 초대(INVITED) 취소는 초대와 같은 기준(오너 또는 정식 멤버), 가입한 멤버·세션 내보내기(강퇴)는 오너만
     @Transactional
     public void removeMember(Long requesterId, Long bandId, Long targetUserId) {
         Band band = getBand(bandId);
-        validateOwner(band, requesterId, BandErrorCode.NOT_BAND_OWNER);
+        // 관리 권한이 없으면 대상 존재 여부(404)를 드러내기 전에 막는다
+        validateManager(band, requesterId, BandErrorCode.BAND_PERMISSION_DENIED);
 
         if (band.getOwner().getId().equals(targetUserId)) {
             throw new BandException(BandErrorCode.CANNOT_REMOVE_OWNER);
         }
 
         BandMember bandMember = getBandMember(bandId, targetUserId, BandErrorCode.BAND_MEMBER_NOT_FOUND);
+
+        if (bandMember.getStatus() == BandMemberStatus.ACCEPTED) {
+            validateOwner(band, requesterId, BandErrorCode.NOT_BAND_OWNER);
+        }
 
         deleteBandMemberAndOrphanProfile(bandMember);
     }
@@ -306,7 +317,10 @@ public class BandService {
 
         getBand(bandId);
 
-        List<User> users = userRepository.findByNameContaining(normalizedKeyword);
+        // 탈퇴 회원은 이름이 "탈퇴한 사용자"로 바뀌어 남으므로 활동 중인 계정만 후보로 보여준다
+        List<User> users = userRepository.findByNameContaining(normalizedKeyword).stream()
+                .filter(user -> user.getStatus() == UserStatus.ACTIVE)
+                .toList();
 
         if (users.isEmpty()) {
             return List.of();
@@ -508,7 +522,14 @@ public class BandService {
     }
 
     private void validateOwner(Band band, Long userId, BandErrorCode forbiddenCode) {
-        if (!band.getOwner().getId().equals(userId)) {
+        if (!bandPermissionPolicy.isOwner(band, userId)) {
+            throw new BandException(forbiddenCode);
+        }
+    }
+
+    // 오너 또는 가입이 완료된 정식 멤버
+    private void validateManager(Band band, Long userId, BandErrorCode forbiddenCode) {
+        if (!bandPermissionPolicy.canManage(band, userId)) {
             throw new BandException(forbiddenCode);
         }
     }

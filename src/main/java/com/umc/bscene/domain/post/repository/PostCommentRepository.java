@@ -67,4 +67,9 @@ public interface PostCommentRepository extends JpaRepository<PostComment, Long> 
     @Modifying
     @Query("DELETE FROM PostComment c WHERE c.bandMemberProfile.id = :profileId")
     void deleteByBandMemberProfileId(@Param("profileId") Long profileId);
+
+    // 회원 탈퇴 정리: 팬·밴드 명의를 가리지 않고 탈퇴자가 쓴 댓글 전체 삭제
+    @Modifying
+    @Query("DELETE FROM PostComment c WHERE c.user.id = :userId")
+    void deleteAllByUserId(@Param("userId") Long userId);
 }
