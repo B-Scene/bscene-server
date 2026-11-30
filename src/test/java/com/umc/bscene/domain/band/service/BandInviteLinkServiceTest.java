@@ -11,6 +11,7 @@ import com.umc.bscene.domain.band.entity.BandMember;
 import com.umc.bscene.domain.band.enums.BandMemberStatus;
 import com.umc.bscene.domain.band.enums.BandMemberType;
 import com.umc.bscene.domain.band.exception.BandException;
+import com.umc.bscene.domain.band.policy.BandPermissionPolicy;
 import com.umc.bscene.domain.band.repository.BandInviteLinkRepository;
 import com.umc.bscene.domain.band.repository.BandMemberRepository;
 import com.umc.bscene.domain.band.repository.BandRepository;
@@ -63,7 +64,8 @@ class BandInviteLinkServiceTest {
                 bandRepository,
                 bandInviteLinkRepository,
                 bandMemberRepository,
-                userRepository
+                userRepository,
+                new BandPermissionPolicy(bandMemberRepository)
         );
 
         band = band(BAND_ID, OWNER_ID);
@@ -91,7 +93,30 @@ class BandInviteLinkServiceTest {
     }
 
     @Test
-    void issueInviteLink_오너가_아니면_예외() {
+    void issueInviteLink_정식_멤버도_발급할_수_있다() {
+        when(bandRepository.findById(BAND_ID))
+                .thenReturn(Optional.of(band));
+        when(bandMemberRepository.existsByBand_IdAndUser_IdAndStatusAndMemberType(
+                BAND_ID, OTHER_USER_ID, BandMemberStatus.ACCEPTED, BandMemberType.MEMBER
+        )).thenReturn(true);
+        when(bandInviteLinkRepository.findByBand_IdAndMemberType(
+                BAND_ID,
+                BandMemberType.SESSION
+        )).thenReturn(Optional.empty());
+        when(bandInviteLinkRepository.save(any(BandInviteLink.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        BandInviteLinkResponse response = service.issueInviteLink(
+                OTHER_USER_ID,
+                BAND_ID,
+                BandMemberType.SESSION
+        );
+
+        assertThat(response.bandId()).isEqualTo(BAND_ID);
+    }
+
+    @Test
+    void issueInviteLink_오너나_정식_멤버가_아니면_예외() {
         when(bandRepository.findById(BAND_ID))
                 .thenReturn(Optional.of(band));
 

@@ -8,6 +8,7 @@ import com.umc.bscene.domain.band.entity.BandInviteLink;
 import com.umc.bscene.domain.band.entity.BandMember;
 import com.umc.bscene.domain.band.enums.BandMemberType;
 import com.umc.bscene.domain.band.exception.BandException;
+import com.umc.bscene.domain.band.policy.BandPermissionPolicy;
 import com.umc.bscene.domain.band.repository.BandInviteLinkRepository;
 import com.umc.bscene.domain.band.repository.BandMemberRepository;
 import com.umc.bscene.domain.band.repository.BandRepository;
@@ -31,6 +32,7 @@ public class BandInviteLinkService {
     private final BandInviteLinkRepository bandInviteLinkRepository;
     private final BandMemberRepository bandMemberRepository;
     private final UserRepository userRepository;
+    private final BandPermissionPolicy bandPermissionPolicy;
 
     @Transactional
     public BandInviteLinkResponse issueInviteLink(
@@ -43,7 +45,7 @@ public class BandInviteLinkService {
                         new BandException(BandErrorCode.BAND_NOT_FOUND)
                 );
 
-        validateOwner(band, requesterId);
+        validateManager(band, requesterId);
 
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime expiresAt =
@@ -123,9 +125,9 @@ public class BandInviteLinkService {
         return UUID.randomUUID().toString();
     }
 
-    // 오너 검증
-    private void validateOwner(Band band, Long requesterId) {
-        if (!band.getOwner().getId().equals(requesterId)) {
+    // 초대 링크 발급은 직접 초대와 같은 기준 (오너 또는 정식 멤버)
+    private void validateManager(Band band, Long requesterId) {
+        if (!bandPermissionPolicy.canManage(band, requesterId)) {
             throw new BandException(
                     BandErrorCode.BAND_MEMBER_INVITE_FORBIDDEN
             );

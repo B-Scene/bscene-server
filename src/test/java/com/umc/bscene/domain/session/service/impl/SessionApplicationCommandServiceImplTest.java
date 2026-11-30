@@ -355,6 +355,30 @@ class SessionApplicationCommandServiceImplTest {
     }
 
     @Test
+    @DisplayName("이미 소속된 밴드(오너가 아닌 구성원)의 모집 공고에도 지원할 수 없다")
+    void submitFailsForRecruitmentOfOwnBand() {
+        SessionRecruitment recruitment = SessionRecruitment.builder()
+                .sessionRecruitmentId(20L)
+                .band(Band.builder()
+                        .id(5L)
+                        .owner(User.builder().id(999L).build())
+                        .build())
+                .deadlineAt(LocalDateTime.now().plusDays(1))
+                .build();
+        when(recruitmentRepository
+                .findBySessionRecruitmentIdAndDeletedAtIsNull(20L))
+                .thenReturn(Optional.of(recruitment));
+        when(bandMemberPort.getAcceptedMemberUserIds(5L)).thenReturn(List.of(999L, USER_ID));
+
+        assertThatThrownBy(
+                () -> service.submitApplication(USER_ID, 20L, APPLICATION_ID)
+        )
+                .isInstanceOf(SessionApplicationException.class)
+                .extracting("baseResponseCode")
+                .isEqualTo(SessionErrorCode.SELF_RECRUITMENT_APPLICATION_NOT_ALLOWED);
+    }
+
+    @Test
     @DisplayName("자신이 소유한 밴드의 모집 공고에는 지원할 수 없다")
     void submitFailsForOwnRecruitment() {
         SessionRecruitment recruitment = SessionRecruitment.builder()

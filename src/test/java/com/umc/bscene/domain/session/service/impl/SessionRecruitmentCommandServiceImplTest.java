@@ -3,9 +3,12 @@ package com.umc.bscene.domain.session.service.impl;
 import com.umc.bscene.domain.auth.enums.onboarding.Genre;
 import com.umc.bscene.domain.auth.enums.onboarding.Region;
 import com.umc.bscene.domain.band.entity.Band;
+import com.umc.bscene.domain.band.enums.BandMemberStatus;
+import com.umc.bscene.domain.band.enums.BandMemberType;
 import com.umc.bscene.domain.band.enums.BandStatus;
 import com.umc.bscene.domain.band.entity.BandMember;
 import com.umc.bscene.domain.band.exception.BandException;
+import com.umc.bscene.domain.band.policy.BandPermissionPolicy;
 import com.umc.bscene.domain.band.repository.BandMemberRepository;
 import com.umc.bscene.domain.session.dto.recruitment.request.SessionRecruitmentCreateRequest;
 import com.umc.bscene.domain.session.dto.recruitment.request.SessionRecruitmentUpdateRequest;
@@ -55,7 +58,8 @@ class SessionRecruitmentCommandServiceImplTest {
     void setUp() {
         service = new SessionRecruitmentCommandServiceImpl(
                 recruitmentRepository,
-                bandMemberRepository
+                bandMemberRepository,
+                new BandPermissionPolicy(bandMemberRepository)
         );
     }
 
@@ -95,7 +99,32 @@ class SessionRecruitmentCommandServiceImplTest {
     }
 
     @Test
-    @DisplayName("밴드 소유자가 아닌 사용자가 모집 공고를 등록하면 실패한다")
+    @DisplayName("밴드의 정식 멤버도 모집 공고를 수정할 수 있다")
+    void fullMemberCanUpdateRecruitment() {
+        Band band = band(999L);
+        SessionRecruitment recruitment = SessionRecruitment.builder()
+                .sessionRecruitmentId(30L)
+                .band(band)
+                .recruitmentTitle("기존 제목")
+                .part(Part.GUITAR)
+                .skillLevel(SkillLevel.INTERMEDIATE)
+                .genre(Genre.HARD_ROCK)
+                .region(Region.SEOUL)
+                .deadlineAt(LocalDateTime.now().plusDays(3))
+                .build();
+        givenValidUpdateRequest(LocalDateTime.now().plusDays(10));
+        when(recruitmentRepository.findBySessionRecruitmentIdAndDeletedAtIsNull(30L))
+                .thenReturn(Optional.of(recruitment));
+        when(bandMemberRepository.existsByBand_IdAndUser_IdAndStatusAndMemberType(
+                band.getId(), USER_ID, BandMemberStatus.ACCEPTED, BandMemberType.MEMBER)).thenReturn(true);
+
+        service.updateSessionRecruitment(USER_ID, 30L, updateRequest);
+
+        assertThat(recruitment.getRecruitmentTitle()).isEqualTo("수정한 모집");
+    }
+
+    @Test
+    @DisplayName("오너나 정식 멤버가 아닌 사용자(세션 포함)가 모집 공고를 등록하면 실패한다")
     void createFailsWhenUserIsNotBandOwner() {
         when(request.getBandMemberId()).thenReturn(BAND_MEMBER_ID);
         when(bandMemberRepository.findById(BAND_MEMBER_ID))

@@ -3,6 +3,7 @@ package com.umc.bscene.domain.session.service.impl;
 import com.umc.bscene.domain.band.entity.Band;
 import com.umc.bscene.domain.band.entity.BandMember;
 import com.umc.bscene.domain.band.exception.BandException;
+import com.umc.bscene.domain.band.policy.BandPermissionPolicy;
 import com.umc.bscene.domain.band.repository.BandMemberRepository;
 import com.umc.bscene.domain.band.response.code.BandErrorCode;
 import com.umc.bscene.domain.session.dto.recruitment.request.SessionRecruitmentCreateRequest;
@@ -26,6 +27,7 @@ public class SessionRecruitmentCommandServiceImpl implements SessionRecruitmentC
 
     private final SessionRecruitmentRepository sessionRecruitmentRepository;
     private final BandMemberRepository bandMemberRepository;
+    private final BandPermissionPolicy bandPermissionPolicy;
 
     @Override
     public SessionRecruitmentCreateResponse createSessionRecruitment(
@@ -36,7 +38,7 @@ public class SessionRecruitmentCommandServiceImpl implements SessionRecruitmentC
                 .orElseThrow(() -> new BandException(BandErrorCode.BAND_MEMBER_NOT_FOUND));
 
         Band band = bandMember.getBand();
-        validateBandOwner(band, userId);
+        validateBandManager(band, userId);
         // 검수 중(PENDING)엔 활동 생성 불가 - 모집 FK가 생기면 검수 거절(밴드 삭제)이 불가능해짐
         if (band.isPending()) {
             throw new BandException(BandErrorCode.BAND_NOT_VERIFIED);
@@ -75,7 +77,7 @@ public class SessionRecruitmentCommandServiceImpl implements SessionRecruitmentC
 
         Band band = recruitment.getBand();
 
-        validateBandOwner(band, userId);
+        validateBandManager(band, userId);
 
         validateDeadlineAt(request.getDeadlineAt());
 
@@ -107,7 +109,7 @@ public class SessionRecruitmentCommandServiceImpl implements SessionRecruitmentC
 
         Band band = recruitment.getBand();
 
-        validateBandOwner(band, userId);
+        validateBandManager(band, userId);
 
         recruitment.delete();
     }
@@ -118,8 +120,9 @@ public class SessionRecruitmentCommandServiceImpl implements SessionRecruitmentC
         }
     }
 
-    private void validateBandOwner(Band band, Long userId) {
-        if (!band.getOwner().getId().equals(userId)) {
+    // 모집 공고는 밴드 단위 자원 - 오너 또는 정식 멤버면 관리 가능
+    private void validateBandManager(Band band, Long userId) {
+        if (!bandPermissionPolicy.canManage(band, userId)) {
             throw new SessionException(SessionErrorCode.BAND_PERMISSION_DENIED);
         }
     }

@@ -246,7 +246,10 @@ public class SessionApplicationCommandServiceImpl implements SessionApplicationC
             );
         }
 
-        if (recruitment.getBand().getOwner().getId().equals(userId)) {
+        // 공고는 밴드 단위로 관리되므로(오너·정식 멤버 모두 관리 가능) 이미 소속된 구성원은 지원할 수 없다
+        Long bandId = recruitment.getBand().getId();
+        if (recruitment.getBand().getOwner().getId().equals(userId)
+                || bandMemberPort.getAcceptedMemberUserIds(bandId).contains(userId)) {
             throw new SessionApplicationException(
                     SessionErrorCode.SELF_RECRUITMENT_APPLICATION_NOT_ALLOWED
             );

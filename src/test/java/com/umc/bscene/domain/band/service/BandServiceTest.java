@@ -25,6 +25,7 @@ import com.umc.bscene.domain.band.enums.BandMemberStatus;
 import com.umc.bscene.domain.band.enums.BandMemberType;
 import com.umc.bscene.domain.band.enums.BandStatus;
 import com.umc.bscene.domain.band.exception.BandException;
+import com.umc.bscene.domain.band.policy.BandPermissionPolicy;
 import com.umc.bscene.domain.band.port.FollowPort;
 import com.umc.bscene.domain.band.port.NotifyPort;
 import com.umc.bscene.domain.band.port.PostCommentPort;
@@ -100,13 +101,16 @@ class BandServiceTest {
 
     private static final Long OWNER_ID = 1L;
     private static final Long BAND_ID = 10L;
+    private static final Long MEMBER_ID = 3L;
+    private static final Long SESSION_USER_ID = 4L;
 
     @BeforeEach
     void setUp() {
         service = new BandService(
                 bandRepository, bandCreationRequestRepository, bandMemberRepository, bandMemberProfileRepository,
                 musicLinkRepository, userRepository, followPort, performancePort, streamPort, notifyPort,
-                postCommentPort, eventPublisher, bandMemberProfileService, bandVerifyMessenger
+                postCommentPort, eventPublisher, bandMemberProfileService, bandVerifyMessenger,
+                new BandPermissionPolicy(bandMemberRepository)
         );
         // 알림 발송이 TransactionSynchronizationManager.registerSynchronization 을 거치므로,
         // 트랜잭션 밖에서 호출되는 단위테스트에서도 예외 없이 등록만 되도록 동기화를 열어둔다.
@@ -132,6 +136,12 @@ class BandServiceTest {
                 .region(Region.SEOUL)
                 .status(BandStatus.ACCEPTED)
                 .build();
+    }
+
+    // 가입이 완료된 정식 멤버(오너 아님) - BandPermissionPolicy의 관리 권한 조건
+    private void givenFullMember(Long userId) {
+        when(bandMemberRepository.existsByBand_IdAndUser_IdAndStatusAndMemberType(
+                BAND_ID, userId, BandMemberStatus.ACCEPTED, BandMemberType.MEMBER)).thenReturn(true);
     }
 
     private BandMemberProfile profile(Long id, Long userId) {
@@ -250,14 +260,38 @@ class BandServiceTest {
     // ---------- updateBandProfile ----------
 
     @Test
-    void updateBandProfile_오너가_아니면_예외() {
+    void updateBandProfile_오너나_정식_멤버가_아니면_예외() {
         when(bandRepository.findById(BAND_ID)).thenReturn(Optional.of(band(BAND_ID, OWNER_ID)));
         BandUpdateRequest request = new BandUpdateRequest("새이름", null, null, null, false, null);
 
         BandException exception = assertThrows(BandException.class,
                 () -> service.updateBandProfile(999L, BAND_ID, request));
 
-        assertEquals(BandErrorCode.NOT_BAND_OWNER, exception.getBaseResponseCode());
+        assertEquals(BandErrorCode.BAND_PERMISSION_DENIED, exception.getBaseResponseCode());
+    }
+
+    @Test
+    void updateBandProfile_정식_멤버도_수정할_수_있다() {
+        Band band = band(BAND_ID, OWNER_ID);
+        when(bandRepository.findById(BAND_ID)).thenReturn(Optional.of(band));
+        givenFullMember(MEMBER_ID);
+        BandUpdateRequest request = new BandUpdateRequest(null, null, null, null, false, "새 소개");
+
+        service.updateBandProfile(MEMBER_ID, BAND_ID, request);
+
+        assertEquals("새 소개", band.getDescription());
+    }
+
+    @Test
+    void updateBandProfile_세션_멤버는_수정할_수_없다() {
+        when(bandRepository.findById(BAND_ID)).thenReturn(Optional.of(band(BAND_ID, OWNER_ID)));
+        // 세션은 (ACCEPTED, MEMBER) 조건에 걸리지 않는다 - 스텁하지 않은 조회는 false
+        BandUpdateRequest request = new BandUpdateRequest(null, null, null, null, false, "새 소개");
+
+        BandException exception = assertThrows(BandException.class,
+                () -> service.updateBandProfile(SESSION_USER_ID, BAND_ID, request));
+
+        assertEquals(BandErrorCode.BAND_PERMISSION_DENIED, exception.getBaseResponseCode());
     }
 
     @Test
@@ -298,6 +332,20 @@ class BandServiceTest {
                 () -> service.inviteMember(999L, BAND_ID, request));
 
         assertEquals(BandErrorCode.BAND_MEMBER_INVITE_FORBIDDEN, exception.getBaseResponseCode());
+    }
+
+    @Test
+    void inviteMember_정식_멤버도_초대할_수_있다() {
+        when(bandRepository.findById(BAND_ID)).thenReturn(Optional.of(band(BAND_ID, OWNER_ID)));
+        givenFullMember(MEMBER_ID);
+        when(userRepository.findById(2L)).thenReturn(Optional.of(user(2L)));
+        when(bandMemberRepository.existsByBand_IdAndUser_Id(BAND_ID, 2L)).thenReturn(false);
+        when(bandMemberRepository.save(any(BandMember.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        BandMemberResponse response = service.inviteMember(
+                MEMBER_ID, BAND_ID, new BandMemberInviteRequest(2L, BandMemberType.SESSION));
+
+        assertEquals(2L, response.userId());
     }
 
     @Test
@@ -420,13 +468,48 @@ class BandServiceTest {
     }
 
     @Test
-    void removeMember_오너가_아니면_예외() {
+    void removeMember_오너나_정식_멤버가_아니면_대상_조회_전에_예외() {
         when(bandRepository.findById(BAND_ID)).thenReturn(Optional.of(band(BAND_ID, OWNER_ID)));
 
         BandException exception = assertThrows(BandException.class,
                 () -> service.removeMember(999L, BAND_ID, 2L));
 
+        assertEquals(BandErrorCode.BAND_PERMISSION_DENIED, exception.getBaseResponseCode());
+        verify(bandMemberRepository, never()).findByBand_IdAndUser_Id(any(), any());
+    }
+
+    @Test
+    void removeMember_정식_멤버는_수락_전_초대를_취소할_수_있다() {
+        Band band = band(BAND_ID, OWNER_ID);
+        BandMember invited = BandMember.builder()
+                .id(2L).band(band).user(user(2L))
+                .status(BandMemberStatus.INVITED).memberType(BandMemberType.MEMBER)
+                .build();
+        when(bandRepository.findById(BAND_ID)).thenReturn(Optional.of(band));
+        givenFullMember(MEMBER_ID);
+        when(bandMemberRepository.findByBand_IdAndUser_Id(BAND_ID, 2L)).thenReturn(Optional.of(invited));
+
+        service.removeMember(MEMBER_ID, BAND_ID, 2L);
+
+        verify(bandMemberRepository).delete(invited);
+    }
+
+    @Test
+    void removeMember_정식_멤버는_가입한_멤버를_내보낼_수_없다() {
+        Band band = band(BAND_ID, OWNER_ID);
+        BandMember accepted = BandMember.builder()
+                .id(2L).band(band).user(user(2L))
+                .status(BandMemberStatus.ACCEPTED).memberType(BandMemberType.SESSION)
+                .build();
+        when(bandRepository.findById(BAND_ID)).thenReturn(Optional.of(band));
+        givenFullMember(MEMBER_ID);
+        when(bandMemberRepository.findByBand_IdAndUser_Id(BAND_ID, 2L)).thenReturn(Optional.of(accepted));
+
+        BandException exception = assertThrows(BandException.class,
+                () -> service.removeMember(MEMBER_ID, BAND_ID, 2L));
+
         assertEquals(BandErrorCode.NOT_BAND_OWNER, exception.getBaseResponseCode());
+        verify(bandMemberRepository, never()).delete(any());
     }
 
     @Test

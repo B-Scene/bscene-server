@@ -42,6 +42,9 @@ order by bm.id ASC
 
     boolean existsByBand_IdAndUser_IdAndStatus(Long bandId, Long userId, BandMemberStatus status);
 
+    boolean existsByBand_IdAndUser_IdAndStatusAndMemberType(
+            Long bandId, Long userId, BandMemberStatus status, BandMemberType memberType);
+
     Optional<BandMember> findByBand_IdAndUser_Id(Long bandId, Long userId);
 
     // 밴드 멤버 목록 조회용 - part 조회 시 N+1을 피하기 위해 bandMemberProfile을 함께 fetch
