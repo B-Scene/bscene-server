@@ -127,3 +127,8 @@ jobs:
     uses: ./.github/workflows/cd-oci-dev.yml
     secrets:
       OCI_DEV_SSH_KEY: ${{ secrets.OCI_DEV_SSH_KEY }}
+      APPLE_BUNDLE_ID: ${{ secrets.APPLE_BUNDLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+      APPLE_PRIVATE_KEY: ${{ secrets.APPLE_PRIVATE_KEY }}
+      APPLE_CREDENTIAL_ENCRYPTION_KEY: ${{ secrets.APPLE_CREDENTIAL_ENCRYPTION_KEY }}
