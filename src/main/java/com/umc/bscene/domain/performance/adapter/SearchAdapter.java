@@ -4,8 +4,10 @@ import com.umc.bscene.domain.performance.entity.Performance;
 import com.umc.bscene.domain.performance.enums.PerformanceStatus;
 import com.umc.bscene.domain.performance.repository.PerformanceInterestRepository;
 import com.umc.bscene.domain.performance.repository.PerformanceRepository;
+import com.umc.bscene.domain.search.dto.index.PerformanceIndexSource;
 import com.umc.bscene.domain.search.port.PerformancePort;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 
 import java.util.List;
 import java.util.Map;
@@ -24,8 +26,8 @@ public class SearchAdapter implements PerformancePort {
     private final PerformanceInterestRepository performanceInterestRepository;
 
     @Override
-    public List<Performance> findAllActiveWithBand() {
-        return performanceRepository.findAllByStatusWithBand(PerformanceStatus.ACTIVE);
+    public List<PerformanceIndexSource> findActiveChunkForIndexing(Long lastId, int size) {
+        return performanceRepository.findIndexChunkByStatus(PerformanceStatus.ACTIVE, lastId, PageRequest.ofSize(size));
     }
 
     @Override
@@ -36,11 +38,6 @@ public class SearchAdapter implements PerformancePort {
     @Override
     public List<Performance> findAllActiveByBandIdWithBand(Long bandId) {
         return performanceRepository.findAllByBandIdAndStatusWithBand(bandId, PerformanceStatus.ACTIVE);
-    }
-
-    @Override
-    public Map<Long, Long> countInterestsGroupedByPerformance() {
-        return toCountMap(performanceInterestRepository.countGroupedByPerformance());
     }
 
     @Override

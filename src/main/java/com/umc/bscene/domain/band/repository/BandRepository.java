@@ -7,6 +7,7 @@ import com.umc.bscene.domain.band.entity.Band;
 import com.umc.bscene.domain.band.enums.BandMemberStatus;
 import com.umc.bscene.domain.band.enums.BandMemberType;
 import com.umc.bscene.domain.band.enums.BandStatus;
+import com.umc.bscene.domain.search.dto.index.BandIndexSource;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -26,6 +27,22 @@ public interface BandRepository extends JpaRepository<Band, Long> {
 
     // 검수 통과 밴드 전체 조회 (검색 전체 색인용)
     List<Band> findAllByStatus(BandStatus status);
+
+    // SearchAdapter에서 사용 : 검색 전체 재색인 청크 조회 (id keyset 페이징 — 색인에 필요한 스칼라만 DTO projection)
+    @Query("""
+select new com.umc.bscene.domain.search.dto.index.BandIndexSource(
+    b.id, b.name, b.description, b.genre, b.region, b.createdAt, b.profileImageUrl
+)
+from Band b
+where b.status = :status
+    and b.id > :lastId
+order by b.id asc
+""")
+    List<BandIndexSource> findIndexChunkByStatus(
+            @Param("status") BandStatus status,
+            @Param("lastId") Long lastId,
+            Pageable pageable
+    );
 
     // 검수 통과 밴드 단건 조회 (검색 단건 색인 게이트용 — PENDING이면 empty)
     Optional<Band> findByIdAndStatus(Long id, BandStatus status);

@@ -3,8 +3,10 @@ package com.umc.bscene.domain.band.adapter;
 import com.umc.bscene.domain.band.entity.Band;
 import com.umc.bscene.domain.band.enums.BandStatus;
 import com.umc.bscene.domain.band.repository.BandRepository;
+import com.umc.bscene.domain.search.dto.index.BandIndexSource;
 import com.umc.bscene.domain.search.port.BandPort;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 
 import java.util.List;
 import java.util.Optional;
@@ -20,8 +22,8 @@ public class SearchAdapter implements BandPort {
     private final BandRepository bandRepository;
 
     @Override
-    public List<Band> findAllForIndexing() {
-        return bandRepository.findAllByStatus(BandStatus.ACCEPTED);
+    public List<BandIndexSource> findChunkForIndexing(Long lastId, int size) {
+        return bandRepository.findIndexChunkByStatus(BandStatus.ACCEPTED, lastId, PageRequest.ofSize(size));
     }
 
     @Override

@@ -1,6 +1,9 @@
 package com.umc.bscene.domain.post.repository;
 
 import com.umc.bscene.domain.band.annotation.IncludesPendingBands;
+import com.umc.bscene.domain.post.dto.PostIndexRow;
+import com.umc.bscene.domain.post.dto.PostMediaUrl;
+import com.umc.bscene.domain.post.dto.PostTagName;
 import com.umc.bscene.domain.post.entity.Post;
 import com.umc.bscene.domain.post.entity.PostMedia;
 import com.umc.bscene.domain.post.entity.PostTag;
@@ -51,10 +54,26 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     @Query("SELECT t FROM PostTag t WHERE t.post.id IN :postIds")
     List<PostTag> findTagsByPostIds(@Param("postIds") List<Long> postIds);
 
-    // SearchAdapter에서 사용 : 검색 전체 색인용 게시물 (band·tags fetch join → 밴드명·태그 비정규화, 검수 통과 밴드만)
-    @Query("SELECT DISTINCT p FROM Post p JOIN FETCH p.band b LEFT JOIN FETCH p.tagList " +
-            "WHERE b.status = com.umc.bscene.domain.band.enums.BandStatus.ACCEPTED")
-    List<Post> findAllWithBandAndTags();
+    // SearchAdapter에서 사용 : 검색 전체 재색인 청크 조회 (id keyset 페이징, 스칼라 + 밴드 비정규화 필드만 DTO projection, 검수 통과 밴드만)
+    // 컬렉션(tagList)을 fetch join하면 LIMIT이 메모리 페이징(HHH90003004)으로 바뀌므로 태그·미디어는 아래 IN 조회로 따로 읽는다
+    @Query("SELECT new com.umc.bscene.domain.post.dto.PostIndexRow(" +
+            "p.id, p.type, p.title, p.description, p.thumbnailUrl, p.createdAt, " +
+            "b.id, b.name, b.genre, b.region, b.profileImageUrl) " +
+            "FROM Post p JOIN p.band b " +
+            "WHERE b.status = com.umc.bscene.domain.band.enums.BandStatus.ACCEPTED " +
+            "AND p.id > :lastId " +
+            "ORDER BY p.id ASC")
+    List<PostIndexRow> findIndexChunk(@Param("lastId") Long lastId, Pageable pageable);
+
+    // SearchAdapter에서 사용 : 재색인 청크 게시물들의 태그명 일괄 조회 (등록 순)
+    @Query("SELECT new com.umc.bscene.domain.post.dto.PostTagName(t.post.id, t.tagName) " +
+            "FROM PostTag t WHERE t.post.id IN :postIds ORDER BY t.id ASC")
+    List<PostTagName> findTagNamesByPostIds(@Param("postIds") List<Long> postIds);
+
+    // SearchAdapter에서 사용 : 재색인 청크 게시물들의 미디어 URL 일괄 조회 (sortOrder asc → 게시물별 첫 행이 첫 이미지)
+    @Query("SELECT new com.umc.bscene.domain.post.dto.PostMediaUrl(m.post.id, m.mediaUrl) " +
+            "FROM PostMedia m WHERE m.post.id IN :postIds ORDER BY m.sortOrder ASC, m.id ASC")
+    List<PostMediaUrl> findMediaUrlsByPostIds(@Param("postIds") List<Long> postIds);
 
     // SearchAdapter에서 사용 : 검색 단건 색인용 (band·tags fetch join, 검수 통과 밴드만)
     @Query("SELECT p FROM Post p JOIN FETCH p.band b LEFT JOIN FETCH p.tagList " +

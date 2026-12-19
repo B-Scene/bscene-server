@@ -1,6 +1,7 @@
 package com.umc.bscene.domain.search.document;
 
 import com.umc.bscene.domain.band.entity.Band;
+import com.umc.bscene.domain.search.dto.index.BandIndexSource;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -76,18 +77,32 @@ public class BandDocument {
     @Field(type = FieldType.Keyword, index = false)
     private String profileImageUrl;
 
+    // 단건·연쇄 색인용 (엔티티) : 전체 재색인과 같은 매핑 규칙을 쓰도록 색인 원천으로 바꿔 위임
     public static BandDocument from(Band band, long followerCount) {
+        return from(new BandIndexSource(
+                band.getId(),
+                band.getName(),
+                band.getDescription(),
+                band.getGenre(),
+                band.getRegion(),
+                band.getCreatedAt(),
+                band.getProfileImageUrl()
+        ), followerCount);
+    }
+
+    // 전체 재색인용 (DTO projection)
+    public static BandDocument from(BandIndexSource source, long followerCount) {
         return BandDocument.builder()
-                .id(band.getId())
-                .docId(band.getId())
-                .bandId(band.getId())
+                .id(source.id())
+                .docId(source.id())
+                .bandId(source.id())
                 .popularity(followerCount)
-                .name(band.getName())
-                .description(band.getDescription())
-                .genre(band.getGenre().name())
-                .region(band.getRegion().name())
-                .createdAt(band.getCreatedAt())
-                .profileImageUrl(band.getProfileImageUrl())
+                .name(source.name())
+                .description(source.description())
+                .genre(source.genre().name())
+                .region(source.region().name())
+                .createdAt(source.createdAt())
+                .profileImageUrl(source.profileImageUrl())
                 .build();
     }
 }

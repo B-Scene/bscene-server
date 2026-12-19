@@ -3,6 +3,7 @@ package com.umc.bscene.domain.performance.repository;
 import com.umc.bscene.domain.band.annotation.IncludesPendingBands;
 import com.umc.bscene.domain.performance.entity.Performance;
 import com.umc.bscene.domain.performance.enums.PerformanceStatus;
+import com.umc.bscene.domain.search.dto.index.PerformanceIndexSource;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -167,10 +168,20 @@ public interface PerformanceRepository extends JpaRepository<Performance, Long> 
             Pageable pageable
     );
 
-    // SearchAdapter에서 사용 : 검색 전체 색인용 ACTIVE 공연 (band fetch join → 밴드명 비정규화, 검수 통과 밴드만)
-    @Query("SELECT p FROM Performance p JOIN FETCH p.band b WHERE p.status = :status " +
-            "AND b.status = com.umc.bscene.domain.band.enums.BandStatus.ACCEPTED")
-    List<Performance> findAllByStatusWithBand(@Param("status") PerformanceStatus status);
+    // SearchAdapter에서 사용 : 검색 전체 재색인 청크 조회 (id keyset 페이징, 스칼라 + 밴드 id·이름만 DTO projection, 검수 통과 밴드만)
+    @Query("SELECT new com.umc.bscene.domain.search.dto.index.PerformanceIndexSource(" +
+            "p.id, p.title, p.description, p.genre, p.region, p.performanceDate, p.startTime, " +
+            "p.venue, p.posterImageUrl, b.id, b.name) " +
+            "FROM Performance p JOIN p.band b " +
+            "WHERE p.status = :status " +
+            "AND b.status = com.umc.bscene.domain.band.enums.BandStatus.ACCEPTED " +
+            "AND p.id > :lastId " +
+            "ORDER BY p.id ASC")
+    List<PerformanceIndexSource> findIndexChunkByStatus(
+            @Param("status") PerformanceStatus status,
+            @Param("lastId") Long lastId,
+            Pageable pageable
+    );
 
     // SearchAdapter에서 사용 : 검색 단건 색인용 (band fetch join, 검수 통과 밴드만)
     @Query("SELECT p FROM Performance p JOIN FETCH p.band b WHERE p.id = :id AND p.status = :status " +

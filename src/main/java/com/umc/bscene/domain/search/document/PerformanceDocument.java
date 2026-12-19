@@ -2,6 +2,7 @@ package com.umc.bscene.domain.search.document;
 
 import com.umc.bscene.domain.band.entity.Band;
 import com.umc.bscene.domain.performance.entity.Performance;
+import com.umc.bscene.domain.search.dto.index.PerformanceIndexSource;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -95,23 +96,41 @@ public class PerformanceDocument {
     @Field(type = FieldType.Long)
     private Long bandId;
 
+    // 단건·연쇄 색인용 (엔티티) : 전체 재색인과 같은 매핑 규칙을 쓰도록 색인 원천으로 바꿔 위임
     // band는 반드시 fetch join으로 함께 조회된 상태여야 한다 (LAZY 프록시 추가 쿼리 방지)
     public static PerformanceDocument from(Performance performance, long interestCount) {
         Band band = performance.getBand();
+        return from(new PerformanceIndexSource(
+                performance.getId(),
+                performance.getTitle(),
+                performance.getDescription(),
+                performance.getGenre(),
+                performance.getRegion(),
+                performance.getPerformanceDate(),
+                performance.getStartTime(),
+                performance.getVenue(),
+                performance.getPosterImageUrl(),
+                band.getId(),
+                band.getName()
+        ), interestCount);
+    }
+
+    // 전체 재색인용 (DTO projection)
+    public static PerformanceDocument from(PerformanceIndexSource source, long interestCount) {
         return PerformanceDocument.builder()
-                .id(performance.getId())
-                .docId(performance.getId())
+                .id(source.id())
+                .docId(source.id())
                 .popularity(interestCount)
-                .title(performance.getTitle())
-                .bandName(band.getName())
-                .description(performance.getDescription())
-                .genre(performance.getGenre().name())
-                .region(performance.getRegion().name())
-                .performanceDate(performance.getPerformanceDate())
-                .startTime(performance.getStartTime())
-                .venue(performance.getVenue())
-                .posterImageUrl(performance.getPosterImageUrl())
-                .bandId(band.getId())
+                .title(source.title())
+                .bandName(source.bandName())
+                .description(source.description())
+                .genre(source.genre().name())
+                .region(source.region().name())
+                .performanceDate(source.performanceDate())
+                .startTime(source.startTime())
+                .venue(source.venue())
+                .posterImageUrl(source.posterImageUrl())
+                .bandId(source.bandId())
                 .build();
     }
 }
