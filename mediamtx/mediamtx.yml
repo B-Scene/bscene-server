@@ -21,7 +21,14 @@ hlsAllowOrigin: '*'     # 테스트용 CORD
 # WebRTC (WHIP/WHEP)
 webrtc: yes
 webrtcAddress: :8889
+# ICE(실제 음성이 오가는 경로) 리스너. UDP가 기본, TCP는 UDP가 막힌 망(일부 모바일 데이터·와이파이)용 대체 경로
+# - 둘 다 켜면 UDP·TCP 후보를 함께 광고하고, 클라이언트 ICE가 되는 쪽 중 우선순위가 높은 UDP를 고른다
+# - TCP는 혼잡 시 지연이 누적돼 MediaMTX 기본값은 꺼짐(""). 여기서도 대체 경로로만 쓴다
+# - 광고되는 포트는 이 리스너 번호 그대로이므로 compose에서 호스트 포트도 같은 번호(8189, udp·tcp 둘 다)로 공개해야 한다
+# 근거: https://github.com/bluenviron/mediamtx/blob/v1.19.2/mediamtx.yml
+#       https://github.com/bluenviron/mediamtx/blob/v1.19.2/docs/2-features/26-webrtc-specific-features.md
 webrtcLocalUDPAddress: :8189
+webrtcLocalTCPAddress: :8189
 # webrtcAdditionalHosts는 compose의 MTX_WEBRTCADDITIONALHOSTS로 주입됨
 
 # Control API (spring의 on-air 폴링용, 내부망 전용)
