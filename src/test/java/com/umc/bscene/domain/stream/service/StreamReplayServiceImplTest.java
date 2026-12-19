@@ -50,6 +50,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -102,6 +103,11 @@ class StreamReplayServiceImplTest {
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /** 목록 쿼리의 만료 컷오프 인자. 값 자체는 cutoff 전용 테스트에서 캡처로 검증한다. */
+    private static LocalDateTime anyCutoff() {
+        return any(LocalDateTime.class);
+    }
 
     private static AudioStream closed(Long id, Long broadcasterId, Long bandId) {
         return StreamFixtures.closedStream(
@@ -485,26 +491,26 @@ class StreamReplayServiceImplTest {
         @Test
         @DisplayName("LATEST는 findReplayPageLatest를 size+1 Pageable로 호출한다")
         void latestRoutesToLatestQuery() {
-            when(streamReplayRepository.findReplayPageLatest(null, PageRequest.ofSize(11)))
+            when(streamReplayRepository.findReplayPageLatest(isNull(), anyCutoff(), eq(PageRequest.ofSize(11))))
                     .thenReturn(List.of());
 
             service.getAllReplays(null, 10, ReplaySort.LATEST);
 
-            verify(streamReplayRepository, times(1)).findReplayPageLatest(null, PageRequest.ofSize(11));
-            verify(streamReplayRepository, never()).findReplayPagePopular(any(), any(), any());
+            verify(streamReplayRepository, times(1)).findReplayPageLatest(isNull(), anyCutoff(), eq(PageRequest.ofSize(11)));
+            verify(streamReplayRepository, never()).findReplayPagePopular(any(), any(), any(), any());
         }
 
         @Test
         @DisplayName("POPULAR는 findReplayPagePopular를 size+1 Pageable로 호출한다")
         void popularRoutesToPopularQuery() {
-            when(streamReplayRepository.findReplayPagePopular(null, null, PageRequest.ofSize(6)))
+            when(streamReplayRepository.findReplayPagePopular(isNull(), isNull(), anyCutoff(), eq(PageRequest.ofSize(6))))
                     .thenReturn(List.of());
 
             service.getAllReplays(null, 5, ReplaySort.POPULAR);
 
             verify(streamReplayRepository, times(1))
-                    .findReplayPagePopular(null, null, PageRequest.ofSize(6));
-            verify(streamReplayRepository, never()).findReplayPageLatest(any(), any());
+                    .findReplayPagePopular(isNull(), isNull(), anyCutoff(), eq(PageRequest.ofSize(6)));
+            verify(streamReplayRepository, never()).findReplayPageLatest(any(), any(), any());
         }
 
         @Test
@@ -514,14 +520,14 @@ class StreamReplayServiceImplTest {
             when(streamReplayRepository.findById(55L)).thenReturn(Optional.of(
                     StreamFixtures.replay(55L, audioStream, "recordings/path-1/a.mp4", 10, 777L)
             ));
-            when(streamReplayRepository.findReplayPagePopular(777L, 55L, PageRequest.ofSize(4)))
+            when(streamReplayRepository.findReplayPagePopular(eq(777L), eq(55L), anyCutoff(), eq(PageRequest.ofSize(4))))
                     .thenReturn(List.of());
 
             service.getAllReplays(55L, 3, ReplaySort.POPULAR);
 
             verify(streamReplayRepository, times(1)).findById(55L);
             verify(streamReplayRepository, times(1))
-                    .findReplayPagePopular(777L, 55L, PageRequest.ofSize(4));
+                    .findReplayPagePopular(eq(777L), eq(55L), anyCutoff(), eq(PageRequest.ofSize(4)));
         }
 
         @Test
@@ -534,27 +540,27 @@ class StreamReplayServiceImplTest {
             assertThat(page.getItems()).isEmpty();
             assertThat(page.getPageInfo().hasNext()).isFalse();
             assertThat(page.getPageInfo().nextCursor()).isNull();
-            verify(streamReplayRepository, never()).findReplayPagePopular(any(), any(), any());
-            verify(streamReplayRepository, never()).findReplayPageLatest(any(), any());
+            verify(streamReplayRepository, never()).findReplayPagePopular(any(), any(), any(), any());
+            verify(streamReplayRepository, never()).findReplayPageLatest(any(), any(), any());
             verifyNoInteractions(bandMemberPort);
         }
 
         @Test
         @DisplayName("LATEST + 커서는 viewCount를 조회하지 않는다 (findById 미호출)")
         void latestWithCursorSkipsViewCountLookup() {
-            when(streamReplayRepository.findReplayPageLatest(55L, PageRequest.ofSize(4)))
+            when(streamReplayRepository.findReplayPageLatest(eq(55L), anyCutoff(), eq(PageRequest.ofSize(4))))
                     .thenReturn(List.of());
 
             service.getAllReplays(55L, 3, ReplaySort.LATEST);
 
             verify(streamReplayRepository, never()).findById(any());
-            verify(streamReplayRepository, times(1)).findReplayPageLatest(55L, PageRequest.ofSize(4));
+            verify(streamReplayRepository, times(1)).findReplayPageLatest(eq(55L), anyCutoff(), eq(PageRequest.ofSize(4)));
         }
 
         @Test
         @DisplayName("빈 페이지면 밴드 조회도 재생 길이 합산 쿼리도 호출하지 않는다")
         void emptyPageSkipsBothBatchQueries() {
-            when(streamReplayRepository.findReplayPageLatest(null, PageRequest.ofSize(4)))
+            when(streamReplayRepository.findReplayPageLatest(isNull(), anyCutoff(), eq(PageRequest.ofSize(4))))
                     .thenReturn(List.of());
 
             CursorPage<ReplayResponse> page = service.getAllReplays(null, 3, ReplaySort.LATEST);
@@ -574,7 +580,7 @@ class StreamReplayServiceImplTest {
                     StreamFixtures.replay(32L, closed(2L, 12L, 200L), "recordings/path-2/a.mp4", 2, 0L),
                     StreamFixtures.replay(33L, closed(3L, 13L, 300L), "recordings/path-3/a.mp4", 3, 0L)
             );
-            when(streamReplayRepository.findReplayPageLatest(null, PageRequest.ofSize(11))).thenReturn(rows);
+            when(streamReplayRepository.findReplayPageLatest(isNull(), anyCutoff(), eq(PageRequest.ofSize(11)))).thenReturn(rows);
             when(bandMemberPort.getBandInfoByBandIds(anySet())).thenReturn(Map.of());
             when(streamReplayRepository.sumDurationSecByAudioStreamIds(anySet())).thenReturn(List.of());
 
@@ -597,7 +603,7 @@ class StreamReplayServiceImplTest {
         void duplicateBandIdsCollapseIntoOneSetEntry() {
             AudioStream first = closed(1L, 11L, 100L);
             AudioStream second = closed(2L, 11L, 100L);
-            when(streamReplayRepository.findReplayPageLatest(null, PageRequest.ofSize(11))).thenReturn(List.of(
+            when(streamReplayRepository.findReplayPageLatest(isNull(), anyCutoff(), eq(PageRequest.ofSize(11)))).thenReturn(List.of(
                     StreamFixtures.replay(31L, first, "recordings/path-1/a.mp4", 1, 0L),
                     StreamFixtures.replay(32L, second, "recordings/path-2/a.mp4", 2, 0L)
             ));
@@ -615,7 +621,7 @@ class StreamReplayServiceImplTest {
         @Test
         @DisplayName("행 수 < size: hasNext=false, nextCursor=null")
         void rowsFewerThanSize() {
-            when(streamReplayRepository.findReplayPageLatest(null, PageRequest.ofSize(4))).thenReturn(List.of(
+            when(streamReplayRepository.findReplayPageLatest(isNull(), anyCutoff(), eq(PageRequest.ofSize(4)))).thenReturn(List.of(
                     StreamFixtures.replay(31L, closed(1L, 11L, 100L), "recordings/path-1/a.mp4", 1, 0L),
                     StreamFixtures.replay(32L, closed(2L, 12L, 200L), "recordings/path-2/a.mp4", 2, 0L)
             ));
@@ -632,7 +638,7 @@ class StreamReplayServiceImplTest {
         @Test
         @DisplayName("행 수 == size: hasNext=false, nextCursor=null (다음 페이지 없음)")
         void rowsEqualToSize() {
-            when(streamReplayRepository.findReplayPageLatest(null, PageRequest.ofSize(4))).thenReturn(List.of(
+            when(streamReplayRepository.findReplayPageLatest(isNull(), anyCutoff(), eq(PageRequest.ofSize(4)))).thenReturn(List.of(
                     StreamFixtures.replay(31L, closed(1L, 11L, 100L), "recordings/path-1/a.mp4", 1, 0L),
                     StreamFixtures.replay(32L, closed(2L, 12L, 200L), "recordings/path-2/a.mp4", 2, 0L),
                     StreamFixtures.replay(33L, closed(3L, 13L, 300L), "recordings/path-3/a.mp4", 3, 0L)
@@ -650,7 +656,7 @@ class StreamReplayServiceImplTest {
         @Test
         @DisplayName("행 수 == size+1: size개로 잘라내고 hasNext=true, nextCursor=마지막 노출 행 id")
         void rowsExceedSizeBySliceOfOne() {
-            when(streamReplayRepository.findReplayPageLatest(null, PageRequest.ofSize(4))).thenReturn(List.of(
+            when(streamReplayRepository.findReplayPageLatest(isNull(), anyCutoff(), eq(PageRequest.ofSize(4)))).thenReturn(List.of(
                     StreamFixtures.replay(31L, closed(1L, 11L, 100L), "recordings/path-1/a.mp4", 1, 0L),
                     StreamFixtures.replay(32L, closed(2L, 12L, 200L), "recordings/path-2/a.mp4", 2, 0L),
                     StreamFixtures.replay(33L, closed(3L, 13L, 300L), "recordings/path-3/a.mp4", 3, 0L),
@@ -676,7 +682,7 @@ class StreamReplayServiceImplTest {
         @Test
         @DisplayName("durationSec: 합산 맵에 있으면 합산값, 없으면 해당 행의 durationSec으로 대체한다")
         void durationComesFromSumMapWithRowFallback() {
-            when(streamReplayRepository.findReplayPageLatest(null, PageRequest.ofSize(11))).thenReturn(List.of(
+            when(streamReplayRepository.findReplayPageLatest(isNull(), anyCutoff(), eq(PageRequest.ofSize(11)))).thenReturn(List.of(
                     StreamFixtures.replay(31L, closed(1L, 11L, 100L), "recordings/path-1/a.mp4", 30, 0L),
                     StreamFixtures.replay(32L, closed(2L, 12L, 200L), "recordings/path-2/a.mp4", 40, 0L)
             ));
@@ -694,7 +700,7 @@ class StreamReplayServiceImplTest {
         @Test
         @DisplayName("밴드 정보가 있으면 이름을 매핑하고, 없는 행은 빈 문자열로 대체한다")
         void mapsBandNameWithEmptyFallback() {
-            when(streamReplayRepository.findReplayPageLatest(null, PageRequest.ofSize(11))).thenReturn(List.of(
+            when(streamReplayRepository.findReplayPageLatest(isNull(), anyCutoff(), eq(PageRequest.ofSize(11)))).thenReturn(List.of(
                     StreamFixtures.replay(31L, closed(1L, 11L, 100L), "recordings/path-1/a.mp4", 30, 5L),
                     StreamFixtures.replay(32L, closed(2L, 12L, 200L), "recordings/path-2/a.mp4", 40, 6L)
             ));
@@ -722,14 +728,14 @@ class StreamReplayServiceImplTest {
         void latestRoutesToBandScopedLatestQuery() {
             when(followPort.getFollowingBandIds(10L)).thenReturn(List.of(100L, 200L));
             when(streamReplayRepository.findReplayPageLatestByBandIds(
-                    List.of(100L, 200L), null, PageRequest.ofSize(11))).thenReturn(List.of());
+                    eq(List.of(100L, 200L)), isNull(), anyCutoff(), eq(PageRequest.ofSize(11)))).thenReturn(List.of());
 
             service.getFollowingReplays(10L, null, 10, ReplaySort.LATEST);
 
             verify(streamReplayRepository, times(1))
-                    .findReplayPageLatestByBandIds(List.of(100L, 200L), null, PageRequest.ofSize(11));
+                    .findReplayPageLatestByBandIds(eq(List.of(100L, 200L)), isNull(), anyCutoff(), eq(PageRequest.ofSize(11)));
             verify(streamReplayRepository, never())
-                    .findReplayPagePopularByBandIds(anyList(), any(), any(), any());
+                    .findReplayPagePopularByBandIds(anyList(), any(), any(), any(), any());
         }
 
         @Test
@@ -737,14 +743,14 @@ class StreamReplayServiceImplTest {
         void popularRoutesToBandScopedPopularQuery() {
             when(followPort.getFollowingBandIds(10L)).thenReturn(List.of(100L));
             when(streamReplayRepository.findReplayPagePopularByBandIds(
-                    List.of(100L), null, null, PageRequest.ofSize(6))).thenReturn(List.of());
+                    eq(List.of(100L)), isNull(), isNull(), anyCutoff(), eq(PageRequest.ofSize(6)))).thenReturn(List.of());
 
             service.getFollowingReplays(10L, null, 5, ReplaySort.POPULAR);
 
             verify(streamReplayRepository, times(1))
-                    .findReplayPagePopularByBandIds(List.of(100L), null, null, PageRequest.ofSize(6));
+                    .findReplayPagePopularByBandIds(eq(List.of(100L)), isNull(), isNull(), anyCutoff(), eq(PageRequest.ofSize(6)));
             verify(streamReplayRepository, never())
-                    .findReplayPageLatestByBandIds(anyList(), any(), any());
+                    .findReplayPageLatestByBandIds(anyList(), any(), any(), any());
         }
 
         @Test
@@ -755,13 +761,13 @@ class StreamReplayServiceImplTest {
             ));
             when(followPort.getFollowingBandIds(10L)).thenReturn(List.of(100L));
             when(streamReplayRepository.findReplayPagePopularByBandIds(
-                    List.of(100L), 88L, 55L, PageRequest.ofSize(4))).thenReturn(List.of());
+                    eq(List.of(100L)), eq(88L), eq(55L), anyCutoff(), eq(PageRequest.ofSize(4)))).thenReturn(List.of());
 
             service.getFollowingReplays(10L, 55L, 3, ReplaySort.POPULAR);
 
             verify(streamReplayRepository, times(1)).findById(55L);
             verify(streamReplayRepository, times(1))
-                    .findReplayPagePopularByBandIds(List.of(100L), 88L, 55L, PageRequest.ofSize(4));
+                    .findReplayPagePopularByBandIds(eq(List.of(100L)), eq(88L), eq(55L), anyCutoff(), eq(PageRequest.ofSize(4)));
         }
 
         @Test
@@ -775,7 +781,7 @@ class StreamReplayServiceImplTest {
             assertThat(page.getPageInfo().hasNext()).isFalse();
             verifyNoInteractions(followPort);
             verify(streamReplayRepository, never())
-                    .findReplayPagePopularByBandIds(anyList(), any(), any(), any());
+                    .findReplayPagePopularByBandIds(anyList(), any(), any(), any(), any());
         }
 
         @Test
@@ -783,7 +789,7 @@ class StreamReplayServiceImplTest {
         void latestWithCursorSkipsViewCountLookup() {
             when(followPort.getFollowingBandIds(10L)).thenReturn(List.of(100L));
             when(streamReplayRepository.findReplayPageLatestByBandIds(
-                    List.of(100L), 55L, PageRequest.ofSize(4))).thenReturn(List.of());
+                    eq(List.of(100L)), eq(55L), anyCutoff(), eq(PageRequest.ofSize(4)))).thenReturn(List.of());
 
             service.getFollowingReplays(10L, 55L, 3, ReplaySort.LATEST);
 
@@ -800,9 +806,9 @@ class StreamReplayServiceImplTest {
             assertThat(page.getItems()).isEmpty();
             assertThat(page.getPageInfo().hasNext()).isFalse();
             assertThat(page.getPageInfo().nextCursor()).isNull();
-            verify(streamReplayRepository, never()).findReplayPageLatestByBandIds(anyList(), any(), any());
+            verify(streamReplayRepository, never()).findReplayPageLatestByBandIds(anyList(), any(), any(), any());
             verify(streamReplayRepository, never())
-                    .findReplayPagePopularByBandIds(anyList(), any(), any(), any());
+                    .findReplayPagePopularByBandIds(anyList(), any(), any(), any(), any());
             verifyNoInteractions(bandMemberPort);
         }
 
@@ -811,7 +817,7 @@ class StreamReplayServiceImplTest {
         void batchesBandAndDurationLookupsOnce() {
             when(followPort.getFollowingBandIds(10L)).thenReturn(List.of(100L, 200L, 300L));
             when(streamReplayRepository.findReplayPageLatestByBandIds(
-                    List.of(100L, 200L, 300L), null, PageRequest.ofSize(11))).thenReturn(List.of(
+                    eq(List.of(100L, 200L, 300L)), isNull(), anyCutoff(), eq(PageRequest.ofSize(11)))).thenReturn(List.of(
                     StreamFixtures.replay(31L, closed(1L, 11L, 100L), "recordings/path-1/a.mp4", 1, 0L),
                     StreamFixtures.replay(32L, closed(2L, 12L, 200L), "recordings/path-2/a.mp4", 2, 0L),
                     StreamFixtures.replay(33L, closed(3L, 13L, 300L), "recordings/path-3/a.mp4", 3, 0L)
@@ -838,7 +844,7 @@ class StreamReplayServiceImplTest {
         void slicesAtSizePlusOneBoundary() {
             when(followPort.getFollowingBandIds(10L)).thenReturn(List.of(100L));
             when(streamReplayRepository.findReplayPageLatestByBandIds(
-                    List.of(100L), null, PageRequest.ofSize(3))).thenReturn(List.of(
+                    eq(List.of(100L)), isNull(), anyCutoff(), eq(PageRequest.ofSize(3)))).thenReturn(List.of(
                     StreamFixtures.replay(31L, closed(1L, 11L, 100L), "recordings/path-1/a.mp4", 1, 0L),
                     StreamFixtures.replay(32L, closed(2L, 12L, 100L), "recordings/path-2/a.mp4", 2, 0L),
                     StreamFixtures.replay(33L, closed(3L, 13L, 100L), "recordings/path-3/a.mp4", 3, 0L)
@@ -861,7 +867,7 @@ class StreamReplayServiceImplTest {
             AudioStream audioStream = StreamFixtures.stream(1L, 11L, 100L, StreamStatus.CLOSED);
             when(followPort.getFollowingBandIds(10L)).thenReturn(List.of(100L));
             when(streamReplayRepository.findReplayPageLatestByBandIds(
-                    List.of(100L), null, PageRequest.ofSize(11))).thenReturn(List.of(
+                    eq(List.of(100L)), isNull(), anyCutoff(), eq(PageRequest.ofSize(11)))).thenReturn(List.of(
                     StreamFixtures.replay(31L, audioStream, "recordings/path-1/a.mp4", 9, 3L)
             ));
             when(bandMemberPort.getBandInfoByBandIds(anySet())).thenReturn(Map.of());
@@ -874,6 +880,142 @@ class StreamReplayServiceImplTest {
                 assertThat(item.durationSec()).isEqualTo(9);   // 합산 결과 없음 -> 행 값 대체
                 assertThat(item.bandName()).isEmpty();
             });
+        }
+    }
+
+    // ============================================================ E. 보관 기간(72시간) 만료분 노출 차단
+
+    @Nested
+    @DisplayName("보관 기간 만료 - 삭제 전이라도 목록·재생에서 제외")
+    class RetentionCutoff {
+
+        private static final String URL_1 = "https://s3.test/seg1?sig=1";
+
+        /** createdAt은 Auditing이 채우는 값이라 단위 테스트에서는 리플렉션으로 지정한다. */
+        private StreamReplay replayPostedAt(Long id, AudioStream audioStream, String s3Key, LocalDateTime createdAt) {
+            StreamReplay replay = StreamFixtures.replay(id, audioStream, s3Key, 10, 5L);
+            ReflectionTestUtils.setField(replay, "createdAt", createdAt);
+            return replay;
+        }
+
+        /** 호출 직전·직후 시각으로 now - 72h 구간을 잡아 cutoff가 만료 서비스와 같은 기준인지 단언한다. */
+        private void assertRetentionCutoff(LocalDateTime cutoff, LocalDateTime before, LocalDateTime after) {
+            assertThat(cutoff).isBetween(before.minusHours(72), after.minusHours(72));
+        }
+
+        @Test
+        @DisplayName("첫 게시 후 72시간이 지난 다시보기는 상세 조회 시 REPLAY_NOT_FOUND이고 조회수를 올리지 않는다")
+        void watchReplayRejectsExpiredWithoutIncreasingViewCount() {
+            AudioStream audioStream = closed(1L, 10L, 100L);
+            when(streamReplayRepository.findAllByAudioStream_IdOrderByS3KeyAsc(1L)).thenReturn(List.of(
+                    replayPostedAt(11L, audioStream, "recordings/path-1/a.mp4", LocalDateTime.now().minusHours(73))
+            ));
+
+            assertThatThrownBy(() -> service.watchReplay(1L))
+                    .satisfies(e -> assertErrorCode(e, StreamErrorCode.REPLAY_NOT_FOUND));
+
+            verify(streamReplayRepository, never()).increaseViewCount(any());
+            verifyNoInteractions(bandMemberPort);
+        }
+
+        @Test
+        @DisplayName("만료 판단은 대표 행(min s3Key)이 아니라 라이브의 첫 게시 시각(createdAt 최솟값) 기준이다")
+        void watchReplayUsesEarliestCreatedAtNotRepresentativeRow() {
+            AudioStream audioStream = closed(1L, 10L, 100L);
+            // 대표 행(a.mp4)은 최근에 올라왔지만, 같은 라이브의 다른 세그먼트가 72시간 전에 먼저 게시됨
+            when(streamReplayRepository.findAllByAudioStream_IdOrderByS3KeyAsc(1L)).thenReturn(List.of(
+                    replayPostedAt(11L, audioStream, "recordings/path-1/a.mp4", LocalDateTime.now().minusHours(1)),
+                    replayPostedAt(12L, audioStream, "recordings/path-1/b.mp4", LocalDateTime.now().minusHours(73))
+            ));
+
+            assertThatThrownBy(() -> service.watchReplay(1L))
+                    .satisfies(e -> assertErrorCode(e, StreamErrorCode.REPLAY_NOT_FOUND));
+
+            verify(streamReplayRepository, never()).increaseViewCount(any());
+        }
+
+        @Test
+        @DisplayName("보관 기간이 남은 다시보기는 정상 재생되고 조회수가 오른다")
+        void watchReplayServesBeforeExpiration() {
+            AudioStream audioStream = closed(1L, 10L, 100L);
+            when(streamReplayRepository.findAllByAudioStream_IdOrderByS3KeyAsc(1L)).thenReturn(List.of(
+                    replayPostedAt(11L, audioStream, "recordings/path-1/a.mp4", LocalDateTime.now().minusHours(71))
+            ));
+            when(bandMemberPort.getBandInfoByBandIds(anySet())).thenReturn(Map.of());
+
+            StreamReplayResponse response = service.watchReplay(1L);
+
+            verify(streamReplayRepository).increaseViewCount(11L);
+            assertThat(response.viewCount()).isEqualTo(6L);
+        }
+
+        @Test
+        @DisplayName("만료된 다시보기는 플레이리스트도 REPLAY_NOT_FOUND이고 presigned URL을 발급하지 않는다")
+        void playlistRejectsExpiredWithoutPresigning() {
+            AudioStream audioStream = closed(1L, 10L, 100L);
+            when(streamReplayRepository.findAllByAudioStream_IdOrderByS3KeyAsc(1L)).thenReturn(List.of(
+                    replayPostedAt(11L, audioStream, "recordings/path-1/a.mp4", LocalDateTime.now().minusHours(73))
+            ));
+
+            assertThatThrownBy(() -> service.buildReplayPlaylist(1L))
+                    .satisfies(e -> assertErrorCode(e, StreamErrorCode.REPLAY_NOT_FOUND));
+
+            verifyNoInteractions(s3Presigner);
+        }
+
+        @Test
+        @DisplayName("보관 기간이 남은 다시보기는 플레이리스트를 정상 생성한다")
+        void playlistServesBeforeExpiration() throws Exception {
+            AudioStream audioStream = closed(1L, 10L, 100L);
+            when(streamReplayRepository.findAllByAudioStream_IdOrderByS3KeyAsc(1L)).thenReturn(List.of(
+                    replayPostedAt(11L, audioStream, "recordings/path-1/a.mp4", LocalDateTime.now().minusHours(71))
+            ));
+            stubPresign(URL_1);
+
+            assertThat(service.buildReplayPlaylist(1L)).contains(URL_1);
+        }
+
+        @Test
+        @DisplayName("전체 탭 목록 쿼리에는 now - 72h 컷오프를 넘긴다 (최신순·인기순)")
+        void allReplaysPassRetentionCutoff() {
+            ArgumentCaptor<LocalDateTime> latestCutoff = ArgumentCaptor.forClass(LocalDateTime.class);
+            ArgumentCaptor<LocalDateTime> popularCutoff = ArgumentCaptor.forClass(LocalDateTime.class);
+            when(streamReplayRepository.findReplayPageLatest(isNull(), anyCutoff(), any())).thenReturn(List.of());
+            when(streamReplayRepository.findReplayPagePopular(isNull(), isNull(), anyCutoff(), any())).thenReturn(List.of());
+
+            LocalDateTime before = LocalDateTime.now();
+            service.getAllReplays(null, 10, ReplaySort.LATEST);
+            service.getAllReplays(null, 10, ReplaySort.POPULAR);
+            LocalDateTime after = LocalDateTime.now();
+
+            verify(streamReplayRepository).findReplayPageLatest(isNull(), latestCutoff.capture(), any());
+            verify(streamReplayRepository).findReplayPagePopular(isNull(), isNull(), popularCutoff.capture(), any());
+            assertRetentionCutoff(latestCutoff.getValue(), before, after);
+            assertRetentionCutoff(popularCutoff.getValue(), before, after);
+        }
+
+        @Test
+        @DisplayName("팔로우 탭 목록 쿼리에도 now - 72h 컷오프를 넘긴다 (최신순·인기순)")
+        void followingReplaysPassRetentionCutoff() {
+            ArgumentCaptor<LocalDateTime> latestCutoff = ArgumentCaptor.forClass(LocalDateTime.class);
+            ArgumentCaptor<LocalDateTime> popularCutoff = ArgumentCaptor.forClass(LocalDateTime.class);
+            when(followPort.getFollowingBandIds(10L)).thenReturn(List.of(100L));
+            when(streamReplayRepository.findReplayPageLatestByBandIds(anyList(), isNull(), anyCutoff(), any()))
+                    .thenReturn(List.of());
+            when(streamReplayRepository.findReplayPagePopularByBandIds(anyList(), isNull(), isNull(), anyCutoff(), any()))
+                    .thenReturn(List.of());
+
+            LocalDateTime before = LocalDateTime.now();
+            service.getFollowingReplays(10L, null, 10, ReplaySort.LATEST);
+            service.getFollowingReplays(10L, null, 10, ReplaySort.POPULAR);
+            LocalDateTime after = LocalDateTime.now();
+
+            verify(streamReplayRepository)
+                    .findReplayPageLatestByBandIds(anyList(), isNull(), latestCutoff.capture(), any());
+            verify(streamReplayRepository)
+                    .findReplayPagePopularByBandIds(anyList(), isNull(), isNull(), popularCutoff.capture(), any());
+            assertRetentionCutoff(latestCutoff.getValue(), before, after);
+            assertRetentionCutoff(popularCutoff.getValue(), before, after);
         }
     }
 }
