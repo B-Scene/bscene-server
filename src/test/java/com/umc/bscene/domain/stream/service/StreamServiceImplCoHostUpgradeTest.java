@@ -8,6 +8,7 @@ import com.umc.bscene.domain.stream.enums.StreamMemberStatus;
 import com.umc.bscene.domain.stream.enums.StreamStatus;
 import com.umc.bscene.domain.stream.enums.code.error.StreamErrorCode;
 import com.umc.bscene.domain.stream.exception.StreamException;
+import com.umc.bscene.domain.stream.policy.CoHostPolicy;
 import com.umc.bscene.domain.stream.port.BandMemberPort;
 import com.umc.bscene.domain.stream.port.FollowPort;
 import com.umc.bscene.domain.stream.port.NotifyPort;
@@ -29,19 +30,24 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.web.client.RestClient;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -82,6 +88,10 @@ class StreamServiceImplCoHostUpgradeTest {
     private static final Long BROADCASTER_ID = 10L;
     private static final Long BAND_ID = 100L;
     private static final Long REQUESTER_ID = 20L;
+
+    // 인원 상한에 포함되는 공동 진행자 상태 (REQUESTED·REJECTED는 자리를 차지하지 않음)
+    private static final List<StreamMemberStatus> CO_HOST_SEAT_STATUSES =
+            List.of(StreamMemberStatus.INVITED, StreamMemberStatus.ACCEPTED);
 
     @BeforeEach
     void setUp() {
@@ -129,7 +139,7 @@ class StreamServiceImplCoHostUpgradeTest {
     }
 
     private void givenOpenStreamAndBandMember() {
-        when(audioStreamRepository.findById(LIVE_ID)).thenReturn(Optional.of(openStream()));
+        when(audioStreamRepository.findByIdForUpdate(LIVE_ID)).thenReturn(Optional.of(openStream()));
         when(bandMemberPort.isActiveRegularMemberOfBand(BAND_ID, REQUESTER_ID)).thenReturn(true);
     }
 
@@ -150,7 +160,7 @@ class StreamServiceImplCoHostUpgradeTest {
         @Test
         @DisplayName("라이브가 없으면 AUDIO_STREAM_NOT_FOUND를 던진다")
         void notFound() {
-            when(audioStreamRepository.findById(LIVE_ID)).thenReturn(Optional.empty());
+            when(audioStreamRepository.findByIdForUpdate(LIVE_ID)).thenReturn(Optional.empty());
 
             assertStreamError(
                     () -> service.requestCoHostUpgrade(StreamFixtures.bandUser(REQUESTER_ID), LIVE_ID),
@@ -161,7 +171,7 @@ class StreamServiceImplCoHostUpgradeTest {
         @Test
         @DisplayName("[공격] 라이브 밴드의 정회원이 아니면 상태 정보를 열거하기 전에 FORBIDDEN으로 차단된다")
         void outsiderRejectedBeforeStateChecks() {
-            when(audioStreamRepository.findById(LIVE_ID)).thenReturn(Optional.of(openStream()));
+            when(audioStreamRepository.findByIdForUpdate(LIVE_ID)).thenReturn(Optional.of(openStream()));
             when(bandMemberPort.isActiveRegularMemberOfBand(BAND_ID, REQUESTER_ID)).thenReturn(false);
 
             assertStreamError(
@@ -173,11 +183,12 @@ class StreamServiceImplCoHostUpgradeTest {
             verifyNoInteractions(streamMemberRepository);
         }
 
-        @Test
-        @DisplayName("OPEN이 아닌 라이브에는 업그레이드를 요청할 수 없다")
-        void notOpenRejected() {
-            when(audioStreamRepository.findById(LIVE_ID))
-                    .thenReturn(Optional.of(StreamFixtures.stream(LIVE_ID, BROADCASTER_ID, BAND_ID, StreamStatus.SCHEDULED)));
+        @ParameterizedTest(name = "{0} 라이브에는 업그레이드를 요청할 수 없다")
+        @EnumSource(value = StreamStatus.class, names = {"SCHEDULED", "CLOSED", "CANCELED"})
+        @DisplayName("OPEN이 아닌 라이브(종료 포함)에는 업그레이드를 요청할 수 없다")
+        void notOpenRejected(StreamStatus status) {
+            when(audioStreamRepository.findByIdForUpdate(LIVE_ID))
+                    .thenReturn(Optional.of(StreamFixtures.stream(LIVE_ID, BROADCASTER_ID, BAND_ID, status)));
             when(bandMemberPort.isActiveRegularMemberOfBand(BAND_ID, REQUESTER_ID)).thenReturn(true);
 
             assertStreamError(
@@ -186,6 +197,29 @@ class StreamServiceImplCoHostUpgradeTest {
             );
 
             verifyNoInteractions(streamMemberRepository);
+            assertThat(TxSyncSupport.registeredCount()).isZero();
+        }
+
+        @Test
+        @DisplayName("라이브 행을 잠금 조회(findByIdForUpdate)한 뒤에 멤버 행을 조회·전이한다")
+        void locksStreamRowBeforeMemberRow() {
+            AudioStream stream = openStream();
+            when(audioStreamRepository.findByIdForUpdate(LIVE_ID)).thenReturn(Optional.of(stream));
+            when(bandMemberPort.isActiveRegularMemberOfBand(BAND_ID, REQUESTER_ID)).thenReturn(true);
+            when(streamMemberRepository.findWithStreamByLiveIdAndUserId(LIVE_ID, REQUESTER_ID))
+                    .thenReturn(Optional.of(requesterRow(stream, StreamMemberStatus.INVITED)));
+            when(streamMemberRepository.transitionStatus(902L, StreamMemberStatus.INVITED, StreamMemberStatus.REQUESTED))
+                    .thenReturn(1);
+            when(bandMemberPort.getBandMemberNickname(BAND_ID, REQUESTER_ID)).thenReturn(Optional.of("닉네임"));
+
+            service.requestCoHostUpgrade(StreamFixtures.bandUser(REQUESTER_ID), LIVE_ID);
+
+            InOrder inOrder = inOrder(audioStreamRepository, streamMemberRepository);
+            inOrder.verify(audioStreamRepository).findByIdForUpdate(LIVE_ID);
+            inOrder.verify(streamMemberRepository).findWithStreamByLiveIdAndUserId(LIVE_ID, REQUESTER_ID);
+            inOrder.verify(streamMemberRepository)
+                    .transitionStatus(902L, StreamMemberStatus.INVITED, StreamMemberStatus.REQUESTED);
+            verify(audioStreamRepository, never()).findById(anyLong());
         }
 
         @Test
@@ -325,7 +359,7 @@ class StreamServiceImplCoHostUpgradeTest {
         @Test
         @DisplayName("라이브가 없으면 AUDIO_STREAM_NOT_FOUND를 던진다")
         void notFound() {
-            when(audioStreamRepository.findById(LIVE_ID)).thenReturn(Optional.empty());
+            when(audioStreamRepository.findByIdForUpdate(LIVE_ID)).thenReturn(Optional.empty());
 
             assertStreamError(
                     () -> service.acceptCoHostUpgrade(BROADCASTER_ID, LIVE_ID, REQUESTER_ID),
@@ -336,7 +370,7 @@ class StreamServiceImplCoHostUpgradeTest {
         @Test
         @DisplayName("[공격] 송출자(오너)가 아니면 공동 진행자여도 수락할 수 없고 요청 존재 여부도 열거되지 않는다")
         void nonOwnerCannotAccept() {
-            when(audioStreamRepository.findById(LIVE_ID)).thenReturn(Optional.of(openStream()));
+            when(audioStreamRepository.findByIdForUpdate(LIVE_ID)).thenReturn(Optional.of(openStream()));
 
             assertStreamError(
                     () -> service.acceptCoHostUpgrade(21L, LIVE_ID, REQUESTER_ID),
@@ -349,7 +383,7 @@ class StreamServiceImplCoHostUpgradeTest {
         @Test
         @DisplayName("[공격] 타 밴드 프로필로 전환한 송출자는 수락할 수 없다")
         void ownerWithSwitchedBandProfileRejected() {
-            when(audioStreamRepository.findById(LIVE_ID)).thenReturn(Optional.of(openStream()));
+            when(audioStreamRepository.findByIdForUpdate(LIVE_ID)).thenReturn(Optional.of(openStream()));
             when(bandMemberPort.isActiveRegularMemberOfBand(BAND_ID, BROADCASTER_ID)).thenReturn(false);
 
             assertStreamError(
@@ -361,9 +395,9 @@ class StreamServiceImplCoHostUpgradeTest {
         }
 
         @Test
-        @DisplayName("OPEN이 아닌 라이브에서는 수락할 수 없다")
+        @DisplayName("종료(CLOSED)된 라이브에서는 수락할 수 없고 멤버 행을 건드리지 않는다")
         void notOpenRejected() {
-            when(audioStreamRepository.findById(LIVE_ID))
+            when(audioStreamRepository.findByIdForUpdate(LIVE_ID))
                     .thenReturn(Optional.of(StreamFixtures.stream(LIVE_ID, BROADCASTER_ID, BAND_ID, StreamStatus.CLOSED)));
             when(bandMemberPort.isActiveRegularMemberOfBand(BAND_ID, BROADCASTER_ID)).thenReturn(true);
 
@@ -371,12 +405,64 @@ class StreamServiceImplCoHostUpgradeTest {
                     () -> service.acceptCoHostUpgrade(BROADCASTER_ID, LIVE_ID, REQUESTER_ID),
                     StreamErrorCode.AUDIO_STREAM_NOT_LIVE
             );
+
+            verifyNoInteractions(streamMemberRepository, viewerSsePresence);
+            assertThat(TxSyncSupport.registeredCount()).isZero();
+        }
+
+        @Test
+        @DisplayName("[공격] 공동 진행자(INVITED+ACCEPTED, 송출자 제외)가 상한이면 수락을 거부하고 전이·SSE 훅을 만들지 않는다")
+        void capacityFullRejected() {
+            AudioStream stream = openStream();
+            when(audioStreamRepository.findByIdForUpdate(LIVE_ID)).thenReturn(Optional.of(stream));
+            when(bandMemberPort.isActiveRegularMemberOfBand(BAND_ID, BROADCASTER_ID)).thenReturn(true);
+            when(streamMemberRepository.findWithStreamByLiveIdAndUserId(LIVE_ID, REQUESTER_ID))
+                    .thenReturn(Optional.of(requesterRow(stream, StreamMemberStatus.REQUESTED)));
+            when(streamMemberRepository.countCoHostsByStatuses(LIVE_ID, BROADCASTER_ID, CO_HOST_SEAT_STATUSES))
+                    .thenReturn((long) CoHostPolicy.MAX_CO_HOSTS);
+
+            assertStreamError(
+                    () -> service.acceptCoHostUpgrade(BROADCASTER_ID, LIVE_ID, REQUESTER_ID),
+                    StreamErrorCode.CO_HOST_LIMIT_EXCEEDED
+            );
+
+            verify(streamMemberRepository, never())
+                    .transitionStatus(anyLong(), any(StreamMemberStatus.class), any(StreamMemberStatus.class));
+            assertThat(TxSyncSupport.registeredCount()).isZero();
+            verifyNoInteractions(viewerSsePresence);
+        }
+
+        @Test
+        @DisplayName("상한보다 한 명 적으면 마지막 자리로 수락되고, 라이브 행 잠금 → 인원 검사 → 멤버 행 전이 순서를 지킨다")
+        void lastSeatAcceptedUnderStreamLock() {
+            AudioStream stream = openStream();
+            when(audioStreamRepository.findByIdForUpdate(LIVE_ID)).thenReturn(Optional.of(stream));
+            when(bandMemberPort.isActiveRegularMemberOfBand(BAND_ID, BROADCASTER_ID)).thenReturn(true);
+            when(streamMemberRepository.findWithStreamByLiveIdAndUserId(LIVE_ID, REQUESTER_ID))
+                    .thenReturn(Optional.of(requesterRow(stream, StreamMemberStatus.REQUESTED)));
+            when(streamMemberRepository.countCoHostsByStatuses(LIVE_ID, BROADCASTER_ID, CO_HOST_SEAT_STATUSES))
+                    .thenReturn((long) CoHostPolicy.MAX_CO_HOSTS - 1);
+            when(streamMemberRepository.transitionStatus(902L, StreamMemberStatus.REQUESTED, StreamMemberStatus.ACCEPTED))
+                    .thenReturn(1);
+            when(bandMemberPort.getBandMemberNickname(BAND_ID, REQUESTER_ID)).thenReturn(Optional.of("닉네임"));
+
+            service.acceptCoHostUpgrade(BROADCASTER_ID, LIVE_ID, REQUESTER_ID);
+
+            InOrder inOrder = inOrder(audioStreamRepository, streamMemberRepository);
+            inOrder.verify(audioStreamRepository).findByIdForUpdate(LIVE_ID);
+            inOrder.verify(streamMemberRepository).findWithStreamByLiveIdAndUserId(LIVE_ID, REQUESTER_ID);
+            inOrder.verify(streamMemberRepository)
+                    .countCoHostsByStatuses(LIVE_ID, BROADCASTER_ID, CO_HOST_SEAT_STATUSES);
+            inOrder.verify(streamMemberRepository)
+                    .transitionStatus(902L, StreamMemberStatus.REQUESTED, StreamMemberStatus.ACCEPTED);
+            verify(audioStreamRepository, never()).findById(anyLong());
+            assertThat(TxSyncSupport.registeredCount()).isEqualTo(1);
         }
 
         @Test
         @DisplayName("요청 행이 없으면 CO_HOST_UPGRADE_REQUEST_NOT_FOUND를 던진다")
         void requestRowMissing() {
-            when(audioStreamRepository.findById(LIVE_ID)).thenReturn(Optional.of(openStream()));
+            when(audioStreamRepository.findByIdForUpdate(LIVE_ID)).thenReturn(Optional.of(openStream()));
             when(bandMemberPort.isActiveRegularMemberOfBand(BAND_ID, BROADCASTER_ID)).thenReturn(true);
             when(streamMemberRepository.findWithStreamByLiveIdAndUserId(LIVE_ID, REQUESTER_ID))
                     .thenReturn(Optional.empty());
@@ -391,7 +477,7 @@ class StreamServiceImplCoHostUpgradeTest {
         @DisplayName("[공격] INVITED 행을 이 API로 수락해 초대 수락 플로우를 우회할 수 없다")
         void invitedRowCannotBeAcceptedViaUpgradeApi() {
             AudioStream stream = openStream();
-            when(audioStreamRepository.findById(LIVE_ID)).thenReturn(Optional.of(stream));
+            when(audioStreamRepository.findByIdForUpdate(LIVE_ID)).thenReturn(Optional.of(stream));
             when(bandMemberPort.isActiveRegularMemberOfBand(BAND_ID, BROADCASTER_ID)).thenReturn(true);
             when(streamMemberRepository.findWithStreamByLiveIdAndUserId(LIVE_ID, REQUESTER_ID))
                     .thenReturn(Optional.of(requesterRow(stream, StreamMemberStatus.INVITED)));
@@ -409,7 +495,7 @@ class StreamServiceImplCoHostUpgradeTest {
         @DisplayName("이미 확정(ACCEPTED)된 멤버의 요청 수락은 409로 거부된다")
         void alreadyAcceptedRejected() {
             AudioStream stream = openStream();
-            when(audioStreamRepository.findById(LIVE_ID)).thenReturn(Optional.of(stream));
+            when(audioStreamRepository.findByIdForUpdate(LIVE_ID)).thenReturn(Optional.of(stream));
             when(bandMemberPort.isActiveRegularMemberOfBand(BAND_ID, BROADCASTER_ID)).thenReturn(true);
             when(streamMemberRepository.findWithStreamByLiveIdAndUserId(LIVE_ID, REQUESTER_ID))
                     .thenReturn(Optional.of(requesterRow(stream, StreamMemberStatus.ACCEPTED)));
@@ -424,7 +510,7 @@ class StreamServiceImplCoHostUpgradeTest {
         @DisplayName("수락 시 REQUESTED→ACCEPTED 원자 전이 후, 커밋 후에만 요청자에게 SSE를 보낸다")
         void acceptTransitionsAndNotifiesRequesterAfterCommit() {
             AudioStream stream = openStream();
-            when(audioStreamRepository.findById(LIVE_ID)).thenReturn(Optional.of(stream));
+            when(audioStreamRepository.findByIdForUpdate(LIVE_ID)).thenReturn(Optional.of(stream));
             when(bandMemberPort.isActiveRegularMemberOfBand(BAND_ID, BROADCASTER_ID)).thenReturn(true);
             when(streamMemberRepository.findWithStreamByLiveIdAndUserId(LIVE_ID, REQUESTER_ID))
                     .thenReturn(Optional.of(requesterRow(stream, StreamMemberStatus.REQUESTED)));
@@ -450,7 +536,7 @@ class StreamServiceImplCoHostUpgradeTest {
         @DisplayName("[공격] 전이가 경합에서 지면(0건) CO_HOST_CONFLICT를 던지고 SSE 훅을 등록하지 않는다")
         void transitionRaceLost() {
             AudioStream stream = openStream();
-            when(audioStreamRepository.findById(LIVE_ID)).thenReturn(Optional.of(stream));
+            when(audioStreamRepository.findByIdForUpdate(LIVE_ID)).thenReturn(Optional.of(stream));
             when(bandMemberPort.isActiveRegularMemberOfBand(BAND_ID, BROADCASTER_ID)).thenReturn(true);
             when(streamMemberRepository.findWithStreamByLiveIdAndUserId(LIVE_ID, REQUESTER_ID))
                     .thenReturn(Optional.of(requesterRow(stream, StreamMemberStatus.REQUESTED)));

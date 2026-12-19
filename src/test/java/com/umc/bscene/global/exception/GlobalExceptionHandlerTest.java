@@ -3,12 +3,16 @@ package com.umc.bscene.global.exception;
 import com.umc.bscene.domain.stream.enums.code.error.StreamErrorCode;
 import com.umc.bscene.global.response.ErrorResponse;
 import com.umc.bscene.global.response.code.GeneralErrorCode;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.MethodParameter;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -27,6 +31,10 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+
+import java.sql.SQLIntegrityConstraintViolationException;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -397,6 +405,141 @@ class GlobalExceptionHandlerTest {
             assertThat(response.getBody().getCode()).isEqualTo("LIVE400_1");
             assertThat(response.getBody().getMessage())
                     .isEqualTo(StreamErrorCode.NO_ACTIVE_BAND_PROFILE.getMessage());
+        }
+    }
+
+    @Nested
+    @DisplayName("DB 제약 조건 위반 (DataIntegrityViolationException)")
+    class DataIntegrityViolation {
+
+        private final GlobalExceptionHandler mappedHandler = new GlobalExceptionHandler(List.of(
+                () -> Map.of("uk_audio_stream_path", StreamErrorCode.DB_CONSTRAINTS_FAILED)
+        ));
+
+        private DataIntegrityViolationException violationOf(String constraintName) {
+            return violationOf(ConstraintViolationException.ConstraintKind.UNIQUE, constraintName);
+        }
+
+        private DataIntegrityViolationException violationOf(
+                ConstraintViolationException.ConstraintKind kind,
+                String constraintName
+        ) {
+            ConstraintViolationException hibernateException = new ConstraintViolationException(
+                    "could not execute statement",
+                    new SQLIntegrityConstraintViolationException(
+                            "Duplicate entry 'secret-path' for key '" + constraintName + "'", "23000", 1062),
+                    "insert into audio_stream (path) values (?)",
+                    kind,
+                    constraintName
+            );
+            return new DataIntegrityViolationException("could not execute statement", hibernateException);
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = ConstraintViolationException.ConstraintKind.class, names = "UNIQUE", mode = EnumSource.Mode.EXCLUDE)
+        @DisplayName("unique가 아닌 제약 위반(FK·NOT NULL·CHECK 등)은 409로 가리지 않고 500 COMMON_500_1로 응답한다")
+        void nonUniqueViolationIsServerError(ConstraintViolationException.ConstraintKind kind) {
+            ResponseEntity<ErrorResponse<?>> response = mappedHandler.handleDataIntegrityViolationException(
+                    violationOf(kind, "uk_audio_stream_path"));
+
+            assertThat(response.getStatusCode().value()).isEqualTo(500);
+            assertThat(response.getBody()).isNotNull();
+            assertThat(response.getBody().getCode()).isEqualTo(GeneralErrorCode.SERVER_ERROR.getCode());
+        }
+
+        @Test
+        @DisplayName("Hibernate 제약 예외가 없는 위반(길이 초과 등)도 500 COMMON_500_1로 응답한다")
+        void violationWithoutConstraintExceptionIsServerError() {
+            ResponseEntity<ErrorResponse<?>> response = mappedHandler.handleDataIntegrityViolationException(
+                    new DataIntegrityViolationException("Data too long for column 'title'"));
+
+            assertThat(response.getStatusCode().value()).isEqualTo(500);
+            assertThat(response.getBody()).isNotNull();
+            assertThat(response.getBody().getCode()).isEqualTo(GeneralErrorCode.SERVER_ERROR.getCode());
+            assertThat(response.getBody().getMessage()).doesNotContain("title");
+        }
+
+        @Test
+        @DisplayName("매핑된 제약 이름이면 도메인 에러 코드로 응답한다")
+        void mapsToDomainErrorCode() {
+            ResponseEntity<ErrorResponse<?>> response = mappedHandler.handleDataIntegrityViolationException(
+                    violationOf("audio_stream.uk_audio_stream_path"));
+
+            assertThat(response.getStatusCode().value()).isEqualTo(409);
+            ErrorResponse<?> body = response.getBody();
+            assertThat(body).isNotNull();
+            assertThat(body.getIsSuccess()).isFalse();
+            assertThat(body.getCode()).isEqualTo(StreamErrorCode.DB_CONSTRAINTS_FAILED.getCode());
+            assertThat(body.getMessage()).isEqualTo(StreamErrorCode.DB_CONSTRAINTS_FAILED.getMessage());
+        }
+
+        @Test
+        @DisplayName("매핑이 없으면 409 COMMON_409_1로 응답하고 SQL·값을 노출하지 않는다")
+        void fallsBackToConflict() {
+            ResponseEntity<ErrorResponse<?>> response = mappedHandler.handleDataIntegrityViolationException(
+                    violationOf("band.UK8x2kq0f1n3l"));
+
+            assertThat(response.getStatusCode().value()).isEqualTo(409);
+            ErrorResponse<?> body = response.getBody();
+            assertThat(body).isNotNull();
+            assertThat(body.getStatus()).isEqualTo(409);
+            assertThat(body.getCode()).isEqualTo("COMMON_409_1");
+            assertThat(body.getMessage()).isEqualTo(GeneralErrorCode.CONFLICT_ERROR.getMessage());
+            assertThat(body.getMessage()).doesNotContain("secret-path", "insert into");
+        }
+
+        @Test
+        @DisplayName("기본 생성자(도메인 매핑 없음)는 모든 제약 위반을 409 COMMON_409_1로 응답한다")
+        void defaultConstructorHasNoMapping() {
+            ResponseEntity<ErrorResponse<?>> response = handler.handleDataIntegrityViolationException(
+                    violationOf("audio_stream.uk_audio_stream_path"));
+
+            assertThat(response.getStatusCode().value()).isEqualTo(409);
+            assertThat(response.getBody()).isNotNull();
+            assertThat(response.getBody().getCode()).isEqualTo(GeneralErrorCode.CONFLICT_ERROR.getCode());
+        }
+
+        @Test
+        @DisplayName("DataIntegrityViolationException 하위 타입(DuplicateKeyException)도 같은 핸들러로 처리된다")
+        void handlesSubclass() {
+            DuplicateKeyException exception = new DuplicateKeyException(
+                    "duplicate", violationOf("uk_audio_stream_path").getCause());
+
+            ResponseEntity<ErrorResponse<?>> response = mappedHandler.handleDataIntegrityViolationException(exception);
+
+            assertThat(response.getBody()).isNotNull();
+            assertThat(response.getBody().getCode()).isEqualTo(StreamErrorCode.DB_CONSTRAINTS_FAILED.getCode());
+        }
+
+        @Test
+        @DisplayName("매핑 빈이 없는 컨텍스트(슬라이스 테스트 등)에서도 핸들러 빈이 만들어진다")
+        void createsBeanWithoutMappingBeans() {
+            new ApplicationContextRunner()
+                    .withUserConfiguration(GlobalExceptionHandler.class)
+                    .run(context -> {
+                        assertThat(context).hasNotFailed();
+                        ResponseEntity<ErrorResponse<?>> response = context.getBean(GlobalExceptionHandler.class)
+                                .handleDataIntegrityViolationException(violationOf("uk_audio_stream_path"));
+                        assertThat(response.getBody()).isNotNull();
+                        assertThat(response.getBody().getCode()).isEqualTo(GeneralErrorCode.CONFLICT_ERROR.getCode());
+                    });
+        }
+
+        @Test
+        @DisplayName("도메인이 등록한 매핑 빈을 모아서 사용한다")
+        void collectsMappingBeans() {
+            new ApplicationContextRunner()
+                    .withUserConfiguration(GlobalExceptionHandler.class)
+                    .withBean("streamMapping", UniqueConstraintMapping.class,
+                            () -> () -> Map.of("uk_audio_stream_path", StreamErrorCode.DB_CONSTRAINTS_FAILED))
+                    .run(context -> {
+                        assertThat(context).hasNotFailed();
+                        ResponseEntity<ErrorResponse<?>> response = context.getBean(GlobalExceptionHandler.class)
+                                .handleDataIntegrityViolationException(violationOf("uk_audio_stream_path"));
+                        assertThat(response.getBody()).isNotNull();
+                        assertThat(response.getBody().getCode())
+                                .isEqualTo(StreamErrorCode.DB_CONSTRAINTS_FAILED.getCode());
+                    });
         }
     }
 

@@ -10,6 +10,7 @@ import com.umc.bscene.domain.stream.enums.StreamMemberStatus;
 import com.umc.bscene.domain.stream.enums.StreamStatus;
 import com.umc.bscene.domain.stream.enums.code.error.StreamErrorCode;
 import com.umc.bscene.domain.stream.exception.StreamException;
+import com.umc.bscene.domain.stream.policy.CoHostPolicy;
 import com.umc.bscene.domain.stream.port.BandMemberPort;
 import com.umc.bscene.domain.stream.port.FollowPort;
 import com.umc.bscene.domain.stream.port.NotifyPort;
@@ -353,6 +354,23 @@ class StreamServiceImplCoHostInviteTest {
             assertThat(captor.getValue().getStatus()).isEqualTo(StreamMemberStatus.INVITED);
 
             assertInvitationPushSentOnlyAfterCommit();
+        }
+
+        @Test
+        @DisplayName("송출자를 뺀 INVITED·ACCEPTED 인원이 상한에 닿았으면 CO_HOST_LIMIT_EXCEEDED로 거부하고 저장하지 않는다")
+        void capacityExceededRejected() {
+            givenOpenStreamWithCandidates();
+            when(streamMemberRepository.findWithStreamByLiveIdAndUserId(LIVE_ID, INVITEE_ID))
+                    .thenReturn(Optional.empty());
+            when(streamMemberRepository.countCoHostsByStatuses(
+                    LIVE_ID, BROADCASTER_ID, List.of(StreamMemberStatus.INVITED, StreamMemberStatus.ACCEPTED)))
+                    .thenReturn((long) CoHostPolicy.MAX_CO_HOSTS);
+
+            assertStreamError(() -> service.inviteCoHost(BROADCASTER_ID, LIVE_ID, INVITEE_ID),
+                    StreamErrorCode.CO_HOST_LIMIT_EXCEEDED);
+
+            verify(streamMemberRepository, never()).save(any(StreamMember.class));
+            assertThat(TxSyncSupport.registeredCount()).isZero();
         }
 
         @Test
