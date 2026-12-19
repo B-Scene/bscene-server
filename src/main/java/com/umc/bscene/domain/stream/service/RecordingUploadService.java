@@ -30,6 +30,7 @@ import java.io.InputStreamReader;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -61,7 +62,7 @@ public class RecordingUploadService {
     private static final String UPLOAD_ID_KEY_PREFIX = "recording:upload:";
     private static final Duration UPLOAD_ID_TTL = Duration.ofHours(73);
 
-    // 훅과 스위퍼가 같은 파일을 동시에 업로드하지 못하게 막는 파일 단위 락
+    // 저장 요청의 비동기 업로드와 스위퍼(또는 중복 저장 요청)가 같은 파일을 동시에 업로드하지 못하게 막는 파일 단위 락
     private static final String LOCK_KEY_PREFIX = "recording:lock:";
     private static final Duration LOCK_TTL = Duration.ofHours(1);
 
@@ -76,6 +77,14 @@ public class RecordingUploadService {
     // ffprobe 실행이 매달리는 것을 방지하기 위한 바운드 대기 시간
     private static final long FFPROBE_TIMEOUT_SEC = 30;
 
+    // 이 시간 동안 수정되지 않은 녹화 파일은 MediaMTX가 기록을 마친 것으로 본다.
+    // MediaMTX는 기록 중인 세그먼트에 recordPartDuration(1s)마다 part를 이어 쓰고,
+    // 데이터가 끊긴 송출 세션은 readTimeout(기본 10s) 뒤 닫으며 마지막 part까지 쓰고 파일을 닫는다 (mediamtx.yml)
+    private static final Duration RECORDING_QUIET = Duration.ofSeconds(15);
+
+    // 저장 요청 업로드가 기록 마감을 기다리는 최대 시간. 넘기면 스위퍼에 맡긴다
+    private static final Duration RECORDING_SETTLE_TIMEOUT = Duration.ofMinutes(2);
+
     private final S3Client s3Client;
     private final StringRedisTemplate redisTemplate;
     private final StreamReplayRepository streamReplayRepository;
@@ -86,21 +95,23 @@ public class RecordingUploadService {
     private String bucket;
 
     /*
-     * MediaMTX의 runOnRecordSegmentComplete 훅으로 트리거됨.
-     * 훅 요청에 즉시 200을 돌려주기 위해 업로드는 비동기로 수행.
+     * 방송자의 다시보기 저장 요청(StreamReplayServiceImpl.requestReplayUpload)에서 세그먼트마다 호출됨.
+     * 저장 요청에 즉시 202를 돌려주기 위해 업로드는 비동기로 수행.
+     * MediaMTX 녹화 완료 훅(runOnRecordSegmentComplete)은 쓰지 않는다: 업로드는 방송자가 저장을 선택한 라이브만 대상(opt-in)이라,
+     * 세그먼트 완료마다 올리면 저장하지 않은 라이브까지 올라가기 때문.
      */
     @Async
     public void uploadAsync(String path, String segmentPath) {
 
         Path file = Path.of(segmentPath).normalize();
 
-        // 내부망 전용 엔드포인트지만, 임의 경로 파일의 업로드·삭제를 막기 위해 /recordings 하위만 허용
+        // 임의 경로 파일의 업로드·삭제를 막기 위해 /recordings 하위만 허용 (방어적 검증)
         if (!file.startsWith(RECORDINGS_ROOT)) {
             log.warn("녹화 업로드 거부: /recordings 외부 경로 segmentPath={}", segmentPath);
             return;
         }
 
-        // path 필드와 segmentPath 부모 디렉터리명이 달라서 엉뚱한 AudioStream에 녹화본이 붙는 것을 방지
+        // path와 segmentPath 부모 디렉터리명이 달라서 엉뚱한 AudioStream에 녹화본이 붙는 것을 방지
         Path parentDir = file.getParent();
         if (parentDir == null || !parentDir.getFileName().toString().equals(path)) {
             log.warn("녹화 업로드 거부: path와 segmentPath 디렉터리 불일치 path={}, segmentPath={}", path, segmentPath);
@@ -112,8 +123,49 @@ public class RecordingUploadService {
             return;
         }
 
+        // 종료 직후 저장하면 믹서가 아직 메인 path를 송출 중이라 마지막 세그먼트가 기록 중일 수 있다.
+        // 그대로 올리면 잘린 파일이 올라가고 업로드 성공 후 원본까지 지워지므로, 기록이 끝날 때까지 기다린다.
+        // 시한 안에 끝나지 않으면 pending 키를 보고 스위퍼가 이어서 처리한다
+        if (!awaitRecordingFinished(file))
+            return;
+
         String key = S3_KEY_PREFIX + path + "/" + file.getFileName();
         uploadResumable(file, key);
+    }
+
+    /*
+     * 녹화 파일이 RECORDING_QUIET 동안 수정되지 않을 때까지 기다린다.
+     * 기록이 끝났으면 true, RECORDING_SETTLE_TIMEOUT 안에 끝날 수 없거나 확인에 실패하면 false(스위퍼에 맡김).
+     * @Async 스레드에서만 호출되며, 마지막 수정 시각 기준으로 남은 시간만큼만 잔다.
+     */
+    private boolean awaitRecordingFinished(Path file) {
+        long deadline = System.currentTimeMillis() + RECORDING_SETTLE_TIMEOUT.toMillis();
+        try {
+            while (true) {
+                long quietUntil = Files.getLastModifiedTime(file).toMillis() + RECORDING_QUIET.toMillis();
+                long now = System.currentTimeMillis();
+                if (now >= quietUntil)
+                    return true;
+
+                // 지금부터 더 기록되지 않아도 시한 안에 마감 판정을 못 내리면 바로 포기
+                if (quietUntil > deadline) {
+                    log.warn("녹화 파일이 아직 기록 중이라 스위퍼에 맡김 file={}", file);
+                    return false;
+                }
+                Thread.sleep(quietUntil - now);
+            }
+        } catch (NoSuchFileException e) {
+            // 대기 중 다른 워커(중복 저장 요청 등)가 업로드를 마치고 지웠거나 보관 기한이 지나 삭제됨
+            log.info("녹화 기록 마감 대기 중 파일이 사라져 업로드 생략 file={}", file);
+            return false;
+        } catch (IOException e) {
+            log.warn("녹화 파일 상태 조회 실패, 스위퍼에 맡김 file={}", file, e);
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            log.warn("녹화 기록 마감 대기 중 인터럽트, 스위퍼에 맡김 file={}", file);
+            return false;
+        }
     }
 
     /*
@@ -125,7 +177,7 @@ public class RecordingUploadService {
 
         String lockKey = LOCK_KEY_PREFIX + s3Key;
 
-        // SET-if-absent로 파일 단위 락 획득. 이미 다른 워커(훅/스위퍼)가 잡고 있으면 즉시 종료
+        // SET-if-absent로 파일 단위 락 획득. 이미 다른 워커(저장 요청 업로드/스위퍼)가 잡고 있으면 즉시 종료
         Boolean acquired = redisTemplate.opsForValue().setIfAbsent(lockKey, "1", LOCK_TTL);
         if (!Boolean.TRUE.equals(acquired)) {
             log.debug("녹화 업로드 스킵: 다른 워커가 처리 중 key={}", s3Key);
@@ -275,7 +327,7 @@ public class RecordingUploadService {
                     .viewCount(0L)
                     .build());
         } catch (DataIntegrityViolationException e) {
-            // 훅+스위퍼 동시 저장 혹은 공동 멤버 중복 저장 시의 unique 충돌 → 멱등하게 무시
+            // 저장 요청 업로드와 스위퍼가 같은 파일을 겹쳐 처리했을 때(락 TTL 만료 등)의 unique 충돌 → 멱등하게 무시
             log.info("이미 저장된 다시보기 (동시 요청) key={}", s3Key);
         }
     }
