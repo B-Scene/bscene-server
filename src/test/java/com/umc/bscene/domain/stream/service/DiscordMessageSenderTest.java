@@ -69,14 +69,13 @@ class DiscordMessageSenderTest {
     @BeforeEach
     void setUp() {
         sender = new DiscordMessageSender(discordWebhookPort, reportHistoryRepository);
-        reportHistory = ReportHistory.builder()
-                .id(REPORT_ID)
+        reportHistory = StreamFixtures.withId(ReportHistory.builder()
                 .targetUser(StreamFixtures.fanUser(TARGET_USER_ID))
                 .reporterId(REPORTER_ID)
                 .reportType(ReportType.ABUSE)
                 .chatMessage(CHAT_MESSAGE)
                 .comment(COMMENT)
-                .build();
+                .build(), REPORT_ID);
     }
 
     @Nested
@@ -142,14 +141,13 @@ class DiscordMessageSenderTest {
         @Test
         @DisplayName("상세 코멘트가 null이어도 발송된다")
         void handlesNullComment() {
-            ReportHistory withoutComment = ReportHistory.builder()
-                    .id(REPORT_ID)
+            ReportHistory withoutComment = StreamFixtures.withId(ReportHistory.builder()
                     .targetUser(StreamFixtures.fanUser(TARGET_USER_ID))
                     .reporterId(REPORTER_ID)
                     .reportType(ReportType.ETC)
                     .chatMessage(CHAT_MESSAGE)
                     .comment(null)
-                    .build();
+                    .build(), REPORT_ID);
 
             sender.sendReportNotification(withoutComment);
 

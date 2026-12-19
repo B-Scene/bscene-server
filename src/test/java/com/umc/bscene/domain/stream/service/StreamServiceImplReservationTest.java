@@ -1079,15 +1079,14 @@ class StreamServiceImplReservationTest {
 
             AudioStream stream = StreamFixtures.stream(LIVE_ID, BROADCASTER_ID, BAND_ID, StreamStatus.OPEN);
             User target = StreamFixtures.fanUser(TARGET_ID);
-            ReportHistory saved = ReportHistory.builder()
-                    .id(900L)
+            ReportHistory saved = StreamFixtures.withId(ReportHistory.builder()
                     .targetUser(target)
                     .audioStream(stream)
                     .reporterId(BROADCASTER_ID)
                     .reportType(ReportType.ABUSE)
                     .chatMessage("문제 채팅")
                     .comment("상세 코멘트")
-                    .build();
+                    .build(), 900L);
 
             when(audioStreamRepository.findById(LIVE_ID)).thenReturn(Optional.of(stream));
             when(userPort.findAllByIds(Set.of(TARGET_ID))).thenReturn(List.of(target));
@@ -1125,7 +1124,7 @@ class StreamServiceImplReservationTest {
             when(audioStreamRepository.findById(LIVE_ID)).thenReturn(Optional.of(stream));
             when(userPort.findAllByIds(Set.of(TARGET_ID))).thenReturn(List.of(target));
             when(reportHistoryRepository.save(any(ReportHistory.class)))
-                    .thenReturn(ReportHistory.builder().id(4242L).build());
+                    .thenReturn(StreamFixtures.withId(ReportHistory.builder().build(), 4242L));
 
             streamService.reportUser(broadcaster, LIVE_ID, request(TARGET_ID));
             TxSyncSupport.triggerAfterCommit();

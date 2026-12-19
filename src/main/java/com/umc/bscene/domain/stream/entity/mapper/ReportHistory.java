@@ -15,9 +15,7 @@ import java.time.LocalDateTime;
  */
 @Entity
 @Getter
-@Builder
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-@AllArgsConstructor(access = AccessLevel.PRIVATE)
 public class ReportHistory extends BaseEntity {
 
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -52,4 +50,19 @@ public class ReportHistory extends BaseEntity {
     // 디스코드 알림 발송 완료 시각. null이면 미발송으로 간주되어 재발송 스캔 대상이 된다
     @Column
     private LocalDateTime discordNotifiedAt;
+
+    // id는 JPA가 save 시점에 채우므로 빌더에 노출하지 않는다
+    @Builder
+    private ReportHistory(
+            User targetUser, AudioStream audioStream, Long reporterId, ReportType reportType,
+            String chatMessage, String comment, LocalDateTime discordNotifiedAt
+    ) {
+        this.targetUser = targetUser;
+        this.audioStream = audioStream;
+        this.reporterId = reporterId;
+        this.reportType = reportType;
+        this.chatMessage = chatMessage;
+        this.comment = comment;
+        this.discordNotifiedAt = discordNotifiedAt;
+    }
 }

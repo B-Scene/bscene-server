@@ -6,9 +6,7 @@ import lombok.*;
 
 @Entity
 @Getter
-@Builder
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-@AllArgsConstructor(access = AccessLevel.PRIVATE)
 public class StreamReplay extends BaseEntity {
 
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -31,6 +29,15 @@ public class StreamReplay extends BaseEntity {
     // 다시보기 재생 횟수. 0에서 시작
     @Column(nullable = false)
     private long viewCount;
+
+    // id는 JPA가 save 시점에 채우므로 빌더에 노출하지 않는다
+    @Builder
+    private StreamReplay(AudioStream audioStream, String s3Key, Integer durationSec, long viewCount) {
+        this.audioStream = audioStream;
+        this.s3Key = s3Key;
+        this.durationSec = durationSec;
+        this.viewCount = viewCount;
+    }
 
     public void increaseViewCount() {
         this.viewCount++;

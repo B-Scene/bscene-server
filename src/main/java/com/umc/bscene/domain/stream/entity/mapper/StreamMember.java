@@ -10,9 +10,7 @@ import lombok.*;
 
 @Entity
 @Getter
-@Builder
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-@AllArgsConstructor(access = AccessLevel.PRIVATE)
 @Table(
         uniqueConstraints = {
                 // 동시 공동 진행자 교체 요청이 같은 (user, stream) 조합을 중복 삽입하지 못하도록 방지
@@ -42,6 +40,15 @@ public class StreamMember extends BaseEntity {
     // 진행자 고유 path
     @Column(unique = true, length = 64)
     private String path;
+
+    // id는 JPA가 save 시점에 채우므로 빌더에 노출하지 않는다
+    @Builder
+    private StreamMember(User user, AudioStream audioStream, StreamMemberStatus status, String path) {
+        this.user = user;
+        this.audioStream = audioStream;
+        this.status = status;
+        this.path = path;
+    }
 
     public void assignPath(String path) {
         // 재접속 시 동일 path를 재사용해야 MediaMTX overridePublisher가 좀비 세션을 정리한다
