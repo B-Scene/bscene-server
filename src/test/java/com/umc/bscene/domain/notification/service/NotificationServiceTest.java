@@ -34,6 +34,8 @@ import com.umc.bscene.global.response.CursorPage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -96,12 +98,13 @@ class NotificationServiceTest {
 
     // ---------- push token ----------
 
-    @Test
-    void savePushToken_새로운_토큰이면_사용자와_플랫폼을_저장한다() {
+    @ParameterizedTest
+    @EnumSource(PushPlatform.class)
+    void savePushToken_새로운_토큰이면_사용자와_플랫폼을_저장한다(PushPlatform platform) {
         User user = user(USER_ID);
         PushTokenSaveRequest request = new PushTokenSaveRequest(
                 "new-token",
-                PushPlatform.WEB
+                platform
         );
         when(pushTokenRepository.findByToken(request.token()))
                 .thenReturn(Optional.empty());
@@ -115,11 +118,12 @@ class NotificationServiceTest {
         assertThat(captor.getValue().getToken())
                 .isEqualTo(request.token());
         assertThat(captor.getValue().getPlatform())
-                .isEqualTo(PushPlatform.WEB);
+                .isEqualTo(platform);
     }
 
-    @Test
-    void savePushToken_기존_토큰이면_현재_사용자로_갱신한다() {
+    @ParameterizedTest
+    @EnumSource(PushPlatform.class)
+    void savePushToken_기존_토큰이면_현재_사용자로_갱신한다(PushPlatform platform) {
         User oldUser = user(1L);
         User currentUser = user(USER_ID);
         PushToken existing = pushToken(
@@ -129,7 +133,7 @@ class NotificationServiceTest {
         );
         PushTokenSaveRequest request = new PushTokenSaveRequest(
                 "existing-token",
-                PushPlatform.WEB
+                platform
         );
         when(pushTokenRepository.findByToken(request.token()))
                 .thenReturn(Optional.of(existing));
@@ -137,7 +141,7 @@ class NotificationServiceTest {
         service.savePushToken(currentUser, request);
 
         assertThat(existing.getUser()).isSameAs(currentUser);
-        assertThat(existing.getPlatform()).isEqualTo(PushPlatform.WEB);
+        assertThat(existing.getPlatform()).isEqualTo(platform);
         verify(pushTokenRepository).save(existing);
     }
 
@@ -171,12 +175,14 @@ class NotificationServiceTest {
                 ));
         when(pushPort.send(
                 eq("success"),
+                eq(PushPlatform.WEB),
                 eq("제목"),
                 eq("내용"),
                 any()
         )).thenReturn(PushSendResult.success());
         when(pushPort.send(
                 eq("invalid"),
+                eq(PushPlatform.WEB),
                 eq("제목"),
                 eq("내용"),
                 any()
@@ -186,6 +192,7 @@ class NotificationServiceTest {
         ));
         when(pushPort.send(
                 eq("failed"),
+                eq(PushPlatform.WEB),
                 eq("제목"),
                 eq("내용"),
                 any()
@@ -214,6 +221,7 @@ class NotificationServiceTest {
                 .thenReturn(List.of(invalidToken, failedToken));
         when(pushPort.send(
                 eq("invalid"),
+                eq(PushPlatform.WEB),
                 eq("제목"),
                 eq("내용"),
                 any()
@@ -223,6 +231,7 @@ class NotificationServiceTest {
         ));
         when(pushPort.send(
                 eq("failed"),
+                eq(PushPlatform.WEB),
                 eq("제목"),
                 eq("내용"),
                 any()
@@ -325,8 +334,9 @@ class NotificationServiceTest {
         verifyNoInteractions(notificationRepository, pushPort);
     }
 
-    @Test
-    void send_알림을_저장하고_모든_토큰에_데이터와_함께_발송한다() {
+    @ParameterizedTest
+    @EnumSource(PushPlatform.class)
+    void send_알림을_저장하고_모든_토큰에_데이터와_함께_발송한다(PushPlatform platform) {
         User receiver = user(USER_ID);
         TestPushMessage message = message(
                 NotificationSettingType
@@ -343,6 +353,7 @@ class NotificationServiceTest {
         );
         PushToken successToken =
                 pushToken(1L, receiver, "success");
+        successToken.update(receiver, platform);
         PushToken invalidToken =
                 pushToken(2L, receiver, "invalid");
 
@@ -359,12 +370,14 @@ class NotificationServiceTest {
                 .thenReturn(List.of(successToken, invalidToken));
         when(pushPort.send(
                 eq("success"),
+                eq(platform),
                 eq(message.title()),
                 eq(message.body()),
                 any()
         )).thenReturn(PushSendResult.success());
         when(pushPort.send(
                 eq("invalid"),
+                eq(PushPlatform.WEB),
                 eq(message.title()),
                 eq(message.body()),
                 any()
@@ -380,6 +393,7 @@ class NotificationServiceTest {
                 ArgumentCaptor.forClass(Map.class);
         verify(pushPort).send(
                 eq("success"),
+                eq(platform),
                 eq(message.title()),
                 eq(message.body()),
                 dataCaptor.capture()
