@@ -34,7 +34,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 public interface FanLiveApi {
 
     @Operation(tags = {"팬모드_라이브", "밴드모드_라이브"}, summary = "라이브 홈 조회",
-            description = "팬 모드에서는 현재 라이브 최대 3개, 다시보기 최대 8개, 예정 라이브 최대 3개를 반환합니다. 밴드 모드에서는 진행·예정 목록과 내 라이브 여부를 반환합니다.",
+            description = "팬 모드에서는 현재 라이브 최대 3개, 다시보기 최대 8개(업로드가 끝난 다시보기만), 예정 라이브 최대 3개를 반환합니다. 밴드 모드에서는 진행·예정 목록과 내 라이브 여부를 반환합니다.",
             security = @SecurityRequirement(name = "bearerAuth"), responses = {
             @ApiResponse(responseCode = "200", description = "라이브 홈 조회에 성공했습니다.", content = @Content(
                     mediaType = "application/json", schema = @Schema(implementation = FanLiveApiResponseSchemas.LiveHomeResponseEnvelope.class), examples = {
@@ -517,7 +517,7 @@ public interface FanLiveApi {
     );
 
     @Operation(tags = "팬모드_라이브", summary = "팔로우한 밴드 다시보기 목록 조회",
-            description = "팔로우한 밴드의 다시보기를 조회합니다.",
+            description = "팔로우한 밴드의 다시보기를 조회합니다. 모든 녹화 조각의 업로드가 끝난 다시보기만 포함합니다.",
             security = @SecurityRequirement(name = "bearerAuth"), responses = {
             @ApiResponse(responseCode = "200", description = "다시보기 목록 조회에 성공했습니다.", content = @Content(
                     mediaType = "application/json", schema = @Schema(implementation = FanLiveApiResponseSchemas.ReplayResponsePageEnvelope.class), examples = {
@@ -561,7 +561,7 @@ public interface FanLiveApi {
     );
 
     @Operation(tags = "팬모드_라이브", summary = "다시보기 전체 목록 조회",
-            description = "전체 밴드의 다시보기를 조회합니다.",
+            description = "전체 밴드의 다시보기를 조회합니다. 모든 녹화 조각의 업로드가 끝난 다시보기만 포함합니다.",
             security = @SecurityRequirement(name = "bearerAuth"), responses = {
             @ApiResponse(responseCode = "200", description = "다시보기 목록 조회에 성공했습니다.", content = @Content(
                     mediaType = "application/json", schema = @Schema(implementation = FanLiveApiResponseSchemas.ReplayResponsePageEnvelope.class), examples = {
@@ -605,6 +605,7 @@ public interface FanLiveApi {
 
     @Operation(tags = "팬모드_라이브", summary = "라이브 다시보기",
             description = "다시보기 재생 정보를 조회하고 조회수를 1 증가시킵니다. "
+                    + "모든 녹화 조각의 업로드가 끝난(READY) 다시보기만 조회되며, 업로드 중이거나 만료된 다시보기는 LIVE404_3입니다. "
                     + "playbackUrl에 API 기본 경로(/api)를 붙여 HLS 매니페스트를 요청합니다. "
                     + "매니페스트 요청에는 서비스 Bearer 토큰 또는 access_token 쿠키가 필요합니다.",
             security = @SecurityRequirement(name = "bearerAuth"), responses = {
@@ -646,6 +647,7 @@ public interface FanLiveApi {
     @Operation(tags = "팬모드_라이브", summary = "다시보기 재생 목록 조회",
             description = "다시보기 응답의 playbackUrl로 요청합니다. HLS 플레이어가 미디어 조각을 순서대로 "
                     + "재생할 수 있도록 임시 서명 URL이 담긴 M3U8을 제공합니다. "
+                    + "업로드가 끝난(READY) 다시보기만 제공하며, 그 외에는 LIVE404_3입니다. "
                     + "서비스 Bearer 토큰 또는 access_token 쿠키로 인증합니다.",
             security = @SecurityRequirement(name = "bearerAuth"), responses = {
             @ApiResponse(responseCode = "200", description = "다시보기 HLS 매니페스트", content = @Content(

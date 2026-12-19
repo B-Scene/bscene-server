@@ -1355,7 +1355,8 @@ public class StreamServiceImpl implements StreamService {
         return new StreamSummaryResponse(
                 audioStream.getTitle(),
                 durationSec,
-                audioStream.getClosedViewerCount() != null ? audioStream.getClosedViewerCount() : 0
+                audioStream.getClosedViewerCount() != null ? audioStream.getClosedViewerCount() : 0,
+                audioStream.getReplayStatus()
         );
     }
 

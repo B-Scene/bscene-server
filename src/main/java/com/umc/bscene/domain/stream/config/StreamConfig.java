@@ -176,12 +176,14 @@ public class StreamConfig {
     @Bean
     public ReplayExpirationService replayExpirationService(
             StreamReplayRepository streamReplayRepository,
+            AudioStreamRepository audioStreamRepository,
             S3Client s3Client,
             @Qualifier("replayExpirationTaskScheduler") TaskScheduler replayExpirationTaskScheduler,
             @Value("${object-storage.recording-bucket}") String bucket
     ) {
         return new ReplayExpirationService(
                 streamReplayRepository,
+                audioStreamRepository,
                 s3Client,
                 replayExpirationTaskScheduler,
                 bucket,

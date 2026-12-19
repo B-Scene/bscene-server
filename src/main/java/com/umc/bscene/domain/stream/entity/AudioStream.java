@@ -2,15 +2,20 @@ package com.umc.bscene.domain.stream.entity;
 
 import com.fasterxml.jackson.annotation.JsonManagedReference;
 import com.umc.bscene.domain.stream.entity.mapper.StreamMember;
+import com.umc.bscene.domain.stream.enums.ReplayStatus;
 import com.umc.bscene.domain.stream.enums.StreamStatus;
 import com.umc.bscene.global.entity.BaseEntity;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.LocalDateTime;
 import java.util.List;
 
+// 변경된 컬럼만 UPDATE한다. 엔티티를 읽은 뒤 다른 스레드가 벌크 UPDATE로 바꾼 replay_status 등을
+// dirty checking의 전체 컬럼 UPDATE가 읽은 시점 값으로 되돌리지 않게 한다 (예: 종료된 라이브 재종료 중 업로드 완료)
 @Entity
+@DynamicUpdate
 @Getter
 @Builder
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -61,6 +66,12 @@ public class AudioStream extends BaseEntity {
     // 모든 녹화 세그먼트의 다시보기 등록 완료 알림 발송 시각
     @Column(name = "replay_notification_sent_at")
     private LocalDateTime replayNotificationSentAt;
+
+    // 다시보기 생성 상태. 전이는 AudioStreamRepository의 조건부 UPDATE로만 한다 (업로드 스레드·스위퍼 경합 대비)
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "replay_status", nullable = false)
+    private ReplayStatus replayStatus = ReplayStatus.NONE;
 
     @JsonManagedReference
     @OneToMany(fetch = FetchType.LAZY, mappedBy = "audioStream")
