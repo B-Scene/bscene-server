@@ -44,4 +44,20 @@ public class DiscordMessageSender {
 
         reportHistoryRepository.markDiscordNotified(reportHistory.getId(), LocalDateTime.now());
     }
+
+    // 다시보기 만료 삭제 반복 실패 운영 알림. 만료 삭제 스레드(2개 풀)가 웹훅 지연에 묶이지 않도록 비동기로 보내고,
+    // 실패해도 예외를 전파하지 않는다 (실패가 계속되면 ReplayExpirationService가 재알림 주기에 다시 보낸다)
+    @Async
+    public void sendReplayExpirationFailureAlertAsync(Long audioStreamId, long failureCount, String errorSummary) {
+        try {
+            discordWebhookPort.send(DiscordWebhookRequest.of(
+                    DiscordEventMessage.REPLAY_EXPIRATION_DELETE_FAILED,
+                    audioStreamId,
+                    failureCount,
+                    errorSummary
+            ));
+        } catch (Exception e) {
+            log.error("디스코드 다시보기 만료 삭제 실패 알림 발송 실패 audioStreamId={}", audioStreamId, e);
+        }
+    }
 }
