@@ -13,6 +13,12 @@ import java.util.List;
 @Entity
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
+@Table(
+        uniqueConstraints = {
+                // 라이브 송출 path 중복 발급 방지. 이름은 V61 마이그레이션·StreamConfig 매핑과 맞춘다
+                @UniqueConstraint(name = "uk_audio_stream_path", columnNames = "path")
+        }
+)
 public class AudioStream extends BaseEntity {
 
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -27,7 +33,7 @@ public class AudioStream extends BaseEntity {
     @Column(name = "band_id", nullable = false)
     private Long bandId;
 
-    @Column(nullable = false, unique = true)
+    @Column(nullable = false)
     private String path;
 
     @Column(nullable = false)

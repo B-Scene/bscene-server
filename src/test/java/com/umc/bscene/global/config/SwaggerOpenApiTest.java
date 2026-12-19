@@ -655,17 +655,20 @@ class SwaggerOpenApiTest {
             String location = method.getKey() + " " + path.getKey();
             operations.add(location);
             assertThat(operation.at("/security/0").has("bearerAuth")).as(location).isTrue();
-            boolean hasBody = location.equals("post /posts/{postId}/comments")
+            boolean commentBody = location.equals("post /posts/{postId}/comments")
                     || location.equals("patch /posts/{postId}/comments/{commentId}");
+            boolean reportBody = location.endsWith("/reports");
+            boolean hasBody = commentBody || reportBody;
             assertThat(operation.has("requestBody")).as(location).isEqualTo(hasBody);
             if (hasBody) {
                 JsonNode body = operation.at("/requestBody/content/application~1json");
                 assertObjectSchema(document, body.path("schema"), location);
                 assertObjectExamples(body);
-                assertThat(mediaExample(body).path("content").asText()).isNotBlank();
+                assertThat(mediaExample(body).path(commentBody ? "content" : "reportType").asText()).isNotBlank();
             }
+            boolean created = location.equals("post /bands/{bandId}/follow") || reportBody;
             JsonNode response = operation.path("responses")
-                    .path(location.equals("post /bands/{bandId}/follow") ? "201" : "200")
+                    .path(created ? "201" : "200")
                     .at("/content/application~1json");
             assertObjectSchema(document, response.path("schema"), location);
             assertObjectExamples(response);
@@ -685,6 +688,8 @@ class SwaggerOpenApiTest {
                 "post /posts/{postId}/comments",
                 "patch /posts/{postId}/comments/{commentId}",
                 "delete /posts/{postId}/comments/{commentId}",
+                "post /posts/{postId}/reports",
+                "post /posts/{postId}/comments/{commentId}/reports",
                 "post /posts/{postId}/likes",
                 "delete /posts/{postId}/likes");
         JsonNode search = paths.path("/explore/search").path("get");
@@ -713,6 +718,33 @@ class SwaggerOpenApiTest {
                         .andExpect(status().isOk()), "commentId", "createdAt");
         long commentId = comment.path("commentId").asLong();
         String commentPath = comments + "/{commentId}";
+
+        // 게시물·댓글 신고: 다른 사용자가 신고하면 201, 중복·본인 대상은 거절
+        String reporter = bearer(UserRole.USER);
+        String postReports = "/posts/{postId}/reports";
+        String postReport = requestExample(paths, postReports).toString();
+        compareBandResponse(paths, postReports, "post",
+                mvc.perform(post(postReports, postId).header(AUTHORIZATION, reporter).contentType(APPLICATION_JSON)
+                                .content(postReport))
+                        .andExpect(status().isCreated()), "targetId");
+        mvc.perform(post(postReports, postId).header(AUTHORIZATION, reporter).contentType(APPLICATION_JSON)
+                        .content(postReport))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REPORT409_1"));
+        mvc.perform(post(postReports, postId).header(AUTHORIZATION, owner).contentType(APPLICATION_JSON)
+                        .content(postReport))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REPORT400_1"));
+        String commentReports = commentPath + "/reports";
+        String commentReport = requestExample(paths, commentReports).toString();
+        compareBandResponse(paths, commentReports, "post",
+                mvc.perform(post(commentReports, postId, commentId).header(AUTHORIZATION, reporter)
+                                .contentType(APPLICATION_JSON).content(commentReport))
+                        .andExpect(status().isCreated()), "targetId");
+        mvc.perform(post(commentReports, postId, commentId).header(AUTHORIZATION, token)
+                        .contentType(APPLICATION_JSON).content(commentReport))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REPORT400_2"));
+        mvc.perform(post(commentReports, postId, commentId + 1).header(AUTHORIZATION, reporter)
+                        .contentType(APPLICATION_JSON).content(commentReport))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("REPORT404_2"));
         JsonNode edit = mediaExample(paths.path(commentPath).at("/patch/requestBody/content/application~1json"));
         compareBandResponse(paths, commentPath, "patch",
                 mvc.perform(patch(commentPath, postId, commentId).header(AUTHORIZATION, token)
@@ -824,12 +856,22 @@ class SwaggerOpenApiTest {
         long liveId = stream.getId();
         String token = bearer(UserRole.USER);
 
+        // 신고는 방송 중(OPEN)인 라이브에서만 가능하므로 별도 라이브로 검증한다
+        AudioStream openStream = audioStreams.save(AudioStream.builder()
+                .broadcasterId(target.getId()).bandId(band.getId()).path("fan-live-swagger-report-test")
+                .title("신곡 데모 첫 공개!").status(StreamStatus.OPEN).build());
         String reports = "/lives/{liveId}/reports";
         ObjectNode report = requestExample(paths, reports).deepCopy();
         report.put("targetUserId", target.getId());
         compareBandResponse(paths, reports, "post",
-                mvc.perform(post(reports, liveId).header(AUTHORIZATION, token).contentType(APPLICATION_JSON)
+                mvc.perform(post(reports, openStream.getId()).header(AUTHORIZATION, token).contentType(APPLICATION_JSON)
                                 .content(report.toString())).andExpect(status().isCreated()), "targetUserId");
+        mvc.perform(post(reports, openStream.getId()).header(AUTHORIZATION, token).contentType(APPLICATION_JSON)
+                        .content(report.toString()))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("LIVE409_11"));
+        mvc.perform(post(reports, liveId).header(AUTHORIZATION, token).contentType(APPLICATION_JSON)
+                        .content(report.toString()))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("LIVE404_2"));
 
         String blocks = "/users/blocks";
         ObjectNode block = requestExample(paths, blocks).deepCopy();
