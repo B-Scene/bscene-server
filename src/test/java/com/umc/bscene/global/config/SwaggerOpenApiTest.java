@@ -17,6 +17,7 @@ import com.umc.bscene.domain.notification.entity.Notification;
 import com.umc.bscene.domain.notification.repository.NotificationRepository;
 import com.umc.bscene.domain.stream.entity.AudioStream;
 import com.umc.bscene.domain.stream.entity.StreamReplay;
+import com.umc.bscene.domain.stream.enums.ReplayStatus;
 import com.umc.bscene.domain.stream.enums.StreamStatus;
 import com.umc.bscene.domain.stream.repository.AudioStreamRepository;
 import com.umc.bscene.domain.stream.repository.StreamReplayRepository;
@@ -797,7 +798,7 @@ class SwaggerOpenApiTest {
         Band band = createAcceptedBand();
         AudioStream stream = audioStreams.save(AudioStream.builder()
                 .broadcasterId(band.getOwner().getId()).bandId(band.getId()).path("playlist-swagger-test")
-                .title("다시보기").status(StreamStatus.CLOSED).build());
+                .title("다시보기").status(StreamStatus.CLOSED).replayStatus(ReplayStatus.READY).build());
         streamReplays.save(StreamReplay.builder().audioStream(stream).s3Key("replays/test/segment.mp4")
                 .durationSec(32).build());
         String path = "/lives/{liveId}/replay/playlist";

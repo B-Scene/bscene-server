@@ -9,6 +9,7 @@ import com.umc.bscene.domain.stream.dto.response.StreamRoomResponse;
 import com.umc.bscene.domain.stream.dto.response.StreamSummaryResponse;
 import com.umc.bscene.domain.stream.entity.AudioStream;
 import com.umc.bscene.domain.stream.entity.mapper.StreamMember;
+import com.umc.bscene.domain.stream.enums.ReplayStatus;
 import com.umc.bscene.domain.stream.enums.StreamMemberStatus;
 import com.umc.bscene.domain.stream.enums.StreamStatus;
 import com.umc.bscene.domain.stream.enums.code.error.StreamErrorCode;
@@ -1694,6 +1695,29 @@ class StreamServiceImplRoomTest {
             assertThat(response.title()).isEqualTo("title-1");
             assertThat(response.durationSec()).isEqualTo(3661);
             assertThat(response.closedViewerCount()).isEqualTo(42);
+            assertThat(response.replayStatus()).isEqualTo(ReplayStatus.NONE);
+        }
+
+        @Test
+        @DisplayName("다시보기 생성 상태를 그대로 응답하고, 다시보기 행·조회수는 건드리지 않는다")
+        void returnsReplayStatusWithoutTouchingReplays() {
+            AudioStream readyStream = AudioStream.builder()
+                    .id(1L)
+                    .broadcasterId(10L)
+                    .bandId(100L)
+                    .path("path-1")
+                    .title("title-1")
+                    .status(StreamStatus.CLOSED)
+                    .replayStatus(ReplayStatus.READY)
+                    .coHost(List.of())
+                    .build();
+            when(audioStreamRepository.findById(1L)).thenReturn(Optional.of(readyStream));
+            when(bandMemberPort.isActiveRegularMemberOfBand(100L, 10L)).thenReturn(true);
+
+            StreamSummaryResponse response = service.getStreamSummary(10L, 1L);
+
+            assertThat(response.replayStatus()).isEqualTo(ReplayStatus.READY);
+            verifyNoInteractions(streamReplayRepository);
         }
 
         @Test
