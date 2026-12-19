@@ -12,9 +12,13 @@ import java.util.List;
 
 @Entity
 @Getter
-@Builder
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-@AllArgsConstructor(access = AccessLevel.PRIVATE)
+@Table(
+        uniqueConstraints = {
+                // 라이브 송출 path 중복 발급 방지. 이름은 V61 마이그레이션·StreamConfig 매핑과 맞춘다
+                @UniqueConstraint(name = "uk_audio_stream_path", columnNames = "path")
+        }
+)
 public class AudioStream extends BaseEntity {
 
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -29,7 +33,7 @@ public class AudioStream extends BaseEntity {
     @Column(name = "band_id", nullable = false)
     private Long bandId;
 
-    @Column(nullable = false, unique = true)
+    @Column(nullable = false)
     private String path;
 
     @Column(nullable = false)
@@ -65,6 +69,31 @@ public class AudioStream extends BaseEntity {
     @JsonManagedReference
     @OneToMany(fetch = FetchType.LAZY, mappedBy = "audioStream")
     private List<StreamMember> coHost;
+
+    // id는 JPA가 save 시점에 채우므로 빌더에 노출하지 않는다
+    @Builder
+    private AudioStream(
+            Long broadcasterId, Long bandId, String path, String title, String description,
+            String thumbnailImageUrl, StreamStatus status, LocalDateTime scheduledAt,
+            LocalDateTime startedAt, LocalDateTime closedAt, Integer closedViewerCount,
+            LocalDateTime memberReminderSentAt, LocalDateTime replayNotificationSentAt,
+            List<StreamMember> coHost
+    ) {
+        this.broadcasterId = broadcasterId;
+        this.bandId = bandId;
+        this.path = path;
+        this.title = title;
+        this.description = description;
+        this.thumbnailImageUrl = thumbnailImageUrl;
+        this.status = status;
+        this.scheduledAt = scheduledAt;
+        this.startedAt = startedAt;
+        this.closedAt = closedAt;
+        this.closedViewerCount = closedViewerCount;
+        this.memberReminderSentAt = memberReminderSentAt;
+        this.replayNotificationSentAt = replayNotificationSentAt;
+        this.coHost = coHost;
+    }
 
     public void close(int closedViewerCount) {
         this.status = StreamStatus.CLOSED;

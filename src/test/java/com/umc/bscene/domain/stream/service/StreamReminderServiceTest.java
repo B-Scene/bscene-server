@@ -266,10 +266,9 @@ class StreamReminderServiceTest {
     }
 
     private static LiveAlarm alarm(Long id, AudioStream stream, Long userId) {
-        return LiveAlarm.builder()
-                .id(id)
+        return StreamFixtures.withId(LiveAlarm.builder()
                 .audioStream(stream)
                 .user(StreamFixtures.fanUser(userId))
-                .build();
+                .build(), id);
     }
 }

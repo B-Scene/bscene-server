@@ -56,6 +56,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.redis.core.Cursor;
 import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -622,8 +623,11 @@ public class StreamServiceImpl implements StreamService {
     }
 
     // 예정된 라이브 알림 설정 토글 (설정 → 해제, 미설정 → 설정)
+    // 컨트롤러에서 바로 불리면 트랜잭션 없이 리포지토리 호출마다 각자 커밋한다. 하나의 트랜잭션 안에서 save가 unique 위반으로 실패하면
+    // 트랜잭션이 rollback-only가 되어 catch로 삼켜도 커밋 시 UnexpectedRollbackException(500)이 나기 때문 (noRollbackFor로도 못 막음).
+    // 호출자 트랜잭션이 있으면 참여한다(테스트 트랜잭션 안의 미커밋 데이터를 보도록 NOT_SUPPORTED 대신 SUPPORTS)
     @Override
-    @Transactional(noRollbackFor = DataIntegrityViolationException.class)
+    @Transactional(propagation = Propagation.SUPPORTS)
     public LiveAlarmToggleResponse toggleLiveAlarm(User user, Long liveId) {
 
         AudioStream stream = audioStreamRepository.findById(liveId)
@@ -1551,6 +1555,10 @@ public class StreamServiceImpl implements StreamService {
 
         AudioStream stream = getStream(liveId);
 
+        // 신고는 라이브 채팅에 대한 것이므로 진행 중(OPEN)인 라이브에서만 가능 (종료/취소/예약 상태 방어)
+        if (stream.getStatus() != StreamStatus.OPEN)
+            throw new StreamException(StreamErrorCode.AUDIO_STREAM_NOT_LIVE);
+
         if (reporter.getId().equals(request.targetUserId()))
             throw new StreamException(StreamErrorCode.SELF_REPORT_NOT_ALLOWED);
 
@@ -1559,16 +1567,27 @@ public class StreamServiceImpl implements StreamService {
                 .findFirst()
                 .orElseThrow(() -> new StreamException(StreamErrorCode.REPORT_TARGET_NOT_FOUND));
 
-        ReportHistory savedReport = reportHistoryRepository.save(
-                ReportHistory.builder()
-                        .targetUser(targetUser)
-                        .audioStream(stream)
-                        .reporterId(reporter.getId())
-                        .reportType(request.reportType())
-                        .chatMessage(request.chatMessage())
-                        .comment(request.comment())
-                        .build()
-        );
+        // 동일 라이브 내 동일 대상 중복 신고 방어 (이력 중복 적재 및 디스코드 알림 스팸 방지)
+        if (reportHistoryRepository.existsByAudioStream_IdAndTargetUser_IdAndReporterId(
+                stream.getId(), targetUser.getId(), reporter.getId()))
+            throw new StreamException(StreamErrorCode.ALREADY_REPORTED);
+
+        ReportHistory savedReport;
+        try {
+            savedReport = reportHistoryRepository.save(
+                    ReportHistory.builder()
+                            .targetUser(targetUser)
+                            .audioStream(stream)
+                            .reporterId(reporter.getId())
+                            .reportType(request.reportType())
+                            .chatMessage(request.chatMessage())
+                            .comment(request.comment())
+                            .build()
+            );
+        } catch (DataIntegrityViolationException e) {
+            // 동시 요청이 위 중복 검사를 함께 통과한 경우 (라이브, 신고자, 대상) unique 제약이 최종 방어
+            throw new StreamException(StreamErrorCode.ALREADY_REPORTED);
+        }
 
         // 신고 이력이 커밋되면 Discord Webhook으로 알림을 즉시 발송 시도한다 (비동기, 실패 시 스케줄러가 재발송)
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
