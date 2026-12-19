@@ -894,7 +894,7 @@ class StreamServiceImplNotificationTest {
                             ((StreamException) exception)
                                     .getBaseResponseCode())
                     .isEqualTo(
-                            StreamErrorCode.AUDIO_STREAM_NOT_SCHEDULED
+                            StreamErrorCode.CO_HOST_INVITATION_LIVE_ENDED
                     );
 
             verify(streamMemberRepository, never())
