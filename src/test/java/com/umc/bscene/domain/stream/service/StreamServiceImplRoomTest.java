@@ -1701,8 +1701,7 @@ class StreamServiceImplRoomTest {
         @Test
         @DisplayName("다시보기 생성 상태를 그대로 응답하고, 다시보기 행·조회수는 건드리지 않는다")
         void returnsReplayStatusWithoutTouchingReplays() {
-            AudioStream readyStream = AudioStream.builder()
-                    .id(1L)
+            AudioStream readyStream = StreamFixtures.withId(AudioStream.builder()
                     .broadcasterId(10L)
                     .bandId(100L)
                     .path("path-1")
@@ -1710,7 +1709,7 @@ class StreamServiceImplRoomTest {
                     .status(StreamStatus.CLOSED)
                     .replayStatus(ReplayStatus.READY)
                     .coHost(List.of())
-                    .build();
+                    .build(), 1L);
             when(audioStreamRepository.findById(1L)).thenReturn(Optional.of(readyStream));
             when(bandMemberPort.isActiveRegularMemberOfBand(100L, 10L)).thenReturn(true);
 

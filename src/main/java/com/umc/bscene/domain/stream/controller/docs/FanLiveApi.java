@@ -294,7 +294,8 @@ public interface FanLiveApi {
     );
 
     @Operation(tags = "팬모드_라이브", summary = "특정 사용자 신고",
-            description = "신고 유형과 대상을 보냅니다. 채팅 내용과 추가 설명은 선택이며 각각 최대 500자입니다.",
+            description = "신고 유형, 대상, 문제 채팅 내용을 보냅니다. 채팅 내용은 필수이고 추가 설명은 선택이며 각각 최대 500자입니다. "
+                    + "방송 중(OPEN)인 라이브에서만 신고할 수 있고, 같은 라이브에서 같은 사용자는 한 번만 신고할 수 있습니다.",
             security = @SecurityRequirement(name = "bearerAuth"),
             requestBody = @RequestBody(required = true, content = @Content(mediaType = "application/json",
                     schema = @Schema(implementation = ReportUserRequest.class), examples = {
@@ -332,7 +333,12 @@ public interface FanLiveApi {
             @ApiResponse(responseCode = "404", description = "대상 없음", content = @Content(
                     mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = {
                             @ExampleObject(name = "LIVE404_1", ref = "#/components/examples/LIVE404_1"),
+                            @ExampleObject(name = "LIVE404_2", ref = "#/components/examples/LIVE404_2"),
                             @ExampleObject(name = "LIVE404_5", ref = "#/components/examples/LIVE404_5")
+                    })),
+            @ApiResponse(responseCode = "409", description = "중복 신고", content = @Content(
+                    mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = {
+                            @ExampleObject(name = "LIVE409_11", ref = "#/components/examples/LIVE409_11")
                     }))
     })
     ResponseEntity<SuccessResponse<ReportUserResponse>> reportUser(

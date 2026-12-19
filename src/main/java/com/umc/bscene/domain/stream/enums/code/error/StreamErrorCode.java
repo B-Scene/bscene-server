@@ -31,6 +31,10 @@ public enum StreamErrorCode implements BaseResponseCode {
     CO_HOST_ALREADY_ACCEPTED("LIVE409_8", 409, "이미 공동 진행자로 확정된 멤버입니다."),
     CO_HOST_UPGRADE_ALREADY_REQUESTED("LIVE409_9", 409, "이미 처리 대기 중인 공동 송출자 업그레이드 요청이 있습니다."),
     LIVE_IN_PROGRESS_ON_WITHDRAWAL("LIVE409_10", 409, "진행 중인 라이브에 송출자나 공동 진행자로 참여하고 있어 탈퇴할 수 없습니다. 라이브가 끝난 뒤 다시 시도해 주세요."),
+    ALREADY_REPORTED("LIVE409_11", 409, "이 라이브에서 이미 신고한 유저입니다."),
+    CO_HOST_INVITATION_LIVE_ENDED("LIVE409_12", 409, "종료되었거나 취소된 라이브의 공동 진행자 초대이므로 응답할 수 없습니다."),
+    CO_HOST_LIMIT_EXCEEDED("LIVE409_13", 409, "공동 진행자가 최대 허용 인원을 초과했습니다."),
+    CO_HOST_ALREADY_INVITED("LIVE409_14", 409, "이미 공동 진행자 초대를 보낸 멤버입니다."),
     ;
 
     private final String code;

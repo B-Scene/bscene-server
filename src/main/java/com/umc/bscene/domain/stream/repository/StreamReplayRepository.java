@@ -65,16 +65,22 @@ group by r.audioStream.id
      * watchReplay가 조회수를 증가시키는 행과 동일하다.
      * 다시보기 목록 쿼리는 모두 READY 라이브만 대상으로 한다. 모든 세그먼트가 올라간 뒤에만 노출되므로
      * 세그먼트가 순서 없이 올라가도 노출 이후 대표 행(min s3Key)이 바뀌지 않아 조회수·커서가 한 행에 고정된다.
+     *
+     * 아래 목록 쿼리 공통: 보관 기간 만료분은 삭제 전이라도 노출하지 않는다.
+     * 기준은 만료 삭제(ReplayExpirationService)와 같은 "라이브의 첫 게시 시각(세그먼트 createdAt 최솟값) > cutoff"이며,
+     * 대표 행(min s3Key)의 createdAt은 첫 게시 시각과 다를 수 있어 라이브 단위로 다시 계산한다.
+     * cutoff는 ReplayExpirationService.retentionCutoff(now)로 만든다.
      */
     @Query("""
 select r from StreamReplay r
 join fetch r.audioStream
 where r.s3Key = (select min(r2.s3Key) from StreamReplay r2 where r2.audioStream.id = r.audioStream.id)
     and r.audioStream.replayStatus = com.umc.bscene.domain.stream.enums.ReplayStatus.READY
+    and (select min(r3.createdAt) from StreamReplay r3 where r3.audioStream.id = r.audioStream.id) > :cutoff
     and r.audioStream.bandId in (select b.id from Band b where b.status = com.umc.bscene.domain.band.enums.BandStatus.ACCEPTED)
 order by r.id desc
 """)
-    List<StreamReplay> findLatestReplays(Pageable pageable);
+    List<StreamReplay> findLatestReplays(@Param("cutoff") LocalDateTime cutoff, Pageable pageable);
 
     // 다시보기 목록 최신순 (전체 탭). 라이브별 대표(첫 녹화 파일) 세그먼트만, id 커서 페이징
     @Query("""
@@ -82,11 +88,14 @@ select r from StreamReplay r
 join fetch r.audioStream
 where r.s3Key = (select min(r2.s3Key) from StreamReplay r2 where r2.audioStream.id = r.audioStream.id)
     and r.audioStream.replayStatus = com.umc.bscene.domain.stream.enums.ReplayStatus.READY
+    and (select min(r3.createdAt) from StreamReplay r3 where r3.audioStream.id = r.audioStream.id) > :cutoff
     and r.audioStream.bandId in (select b.id from Band b where b.status = com.umc.bscene.domain.band.enums.BandStatus.ACCEPTED)
     and (:cursor is null or r.id < :cursor)
 order by r.id desc
 """)
-    List<StreamReplay> findReplayPageLatest(@Param("cursor") Long cursor, Pageable pageable);
+    List<StreamReplay> findReplayPageLatest(
+            @Param("cursor") Long cursor, @Param("cutoff") LocalDateTime cutoff, Pageable pageable
+    );
 
     // 다시보기 목록 최신순 (팔로우 탭)
     @Query("""
@@ -94,12 +103,14 @@ select r from StreamReplay r
 join fetch r.audioStream
 where r.s3Key = (select min(r2.s3Key) from StreamReplay r2 where r2.audioStream.id = r.audioStream.id)
     and r.audioStream.replayStatus = com.umc.bscene.domain.stream.enums.ReplayStatus.READY
+    and (select min(r3.createdAt) from StreamReplay r3 where r3.audioStream.id = r.audioStream.id) > :cutoff
     and r.audioStream.bandId in :bandIds
     and (:cursor is null or r.id < :cursor)
 order by r.id desc
 """)
     List<StreamReplay> findReplayPageLatestByBandIds(
-            @Param("bandIds") List<Long> bandIds, @Param("cursor") Long cursor, Pageable pageable
+            @Param("bandIds") List<Long> bandIds, @Param("cursor") Long cursor,
+            @Param("cutoff") LocalDateTime cutoff, Pageable pageable
     );
 
     // 다시보기 목록 인기순 (전체 탭). (viewCount, id) 복합 keyset으로 동률 정렬 안정성 보장
@@ -108,6 +119,7 @@ select r from StreamReplay r
 join fetch r.audioStream
 where r.s3Key = (select min(r2.s3Key) from StreamReplay r2 where r2.audioStream.id = r.audioStream.id)
     and r.audioStream.replayStatus = com.umc.bscene.domain.stream.enums.ReplayStatus.READY
+    and (select min(r3.createdAt) from StreamReplay r3 where r3.audioStream.id = r.audioStream.id) > :cutoff
     and r.audioStream.bandId in (select b.id from Band b where b.status = com.umc.bscene.domain.band.enums.BandStatus.ACCEPTED)
     and (:cursor is null
         or r.viewCount < :cursorViewCount
@@ -115,7 +127,8 @@ where r.s3Key = (select min(r2.s3Key) from StreamReplay r2 where r2.audioStream.
 order by r.viewCount desc, r.id desc
 """)
     List<StreamReplay> findReplayPagePopular(
-            @Param("cursorViewCount") Long cursorViewCount, @Param("cursor") Long cursor, Pageable pageable
+            @Param("cursorViewCount") Long cursorViewCount, @Param("cursor") Long cursor,
+            @Param("cutoff") LocalDateTime cutoff, Pageable pageable
     );
 
     // 다시보기 목록 인기순 (팔로우 탭)
@@ -124,6 +137,7 @@ select r from StreamReplay r
 join fetch r.audioStream
 where r.s3Key = (select min(r2.s3Key) from StreamReplay r2 where r2.audioStream.id = r.audioStream.id)
     and r.audioStream.replayStatus = com.umc.bscene.domain.stream.enums.ReplayStatus.READY
+    and (select min(r3.createdAt) from StreamReplay r3 where r3.audioStream.id = r.audioStream.id) > :cutoff
     and r.audioStream.bandId in :bandIds
     and (:cursor is null
         or r.viewCount < :cursorViewCount
@@ -132,6 +146,7 @@ order by r.viewCount desc, r.id desc
 """)
     List<StreamReplay> findReplayPagePopularByBandIds(
             @Param("bandIds") List<Long> bandIds,
-            @Param("cursorViewCount") Long cursorViewCount, @Param("cursor") Long cursor, Pageable pageable
+            @Param("cursorViewCount") Long cursorViewCount, @Param("cursor") Long cursor,
+            @Param("cutoff") LocalDateTime cutoff, Pageable pageable
     );
 }

@@ -18,8 +18,11 @@ import com.umc.bscene.global.config.CacheConfig;
 import com.umc.bscene.global.response.CursorPage;
 
 import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -87,9 +90,10 @@ public class StreamReplayServiceImpl implements StreamReplayService {
     public StreamReplayResponse watchReplay(Long liveId) {
 
         // 라이브의 전체 세그먼트 (재생 순서). 조회수는 대표(첫) 세그먼트 행에 몰아준다
+        // 보관 기간이 지난 다시보기는 조회수를 올리기 전에 없는 다시보기로 응답한다
         // 업로드가 끝난(READY) 라이브만 조회되므로 업로드 중·만료된 다시보기는 REPLAY_NOT_FOUND
         List<StreamReplay> segments = streamReplayRepository.findReadySegments(liveId);
-        if (segments.isEmpty())
+        if (segments.isEmpty() || isExpired(segments))
             throw new StreamException(StreamErrorCode.REPLAY_NOT_FOUND);
 
         StreamReplay replay = segments.getFirst();
@@ -127,8 +131,9 @@ public class StreamReplayServiceImpl implements StreamReplayService {
     @Transactional(readOnly = true)
     public String buildReplayPlaylist(Long liveId) {
 
+        // 상세 조회 이후 만료된 다시보기도 새 재생 URL(presigned)을 발급하지 않는다
         List<StreamReplay> segments = streamReplayRepository.findReadySegments(liveId);
-        if (segments.isEmpty())
+        if (segments.isEmpty() || isExpired(segments))
             throw new StreamException(StreamErrorCode.REPLAY_NOT_FOUND);
 
         // 뒷 세그먼트는 앞 세그먼트를 다 재생한 뒤에야 요청되므로, 총 재생 길이 + 여유만큼 서명 유지
@@ -158,6 +163,19 @@ public class StreamReplayServiceImpl implements StreamReplayService {
 
         playlist.append("#EXT-X-ENDLIST\n");
         return playlist.toString();
+    }
+
+    /*
+     * 만료 삭제와 같은 기준으로 보관 기간이 지났는지 판단한다: 라이브의 첫 게시 시각(세그먼트 createdAt 최솟값) + 72시간 <= 지금.
+     * 삭제 실패·예약 지연으로 행이 남아 있어도 만료분은 재생하지 않는다
+     */
+    private boolean isExpired(List<StreamReplay> segments) {
+        return segments.stream()
+                .map(StreamReplay::getCreatedAt)
+                .filter(Objects::nonNull)
+                .min(Comparator.naturalOrder())
+                .map(firstPostedAt -> ReplayExpirationService.isExpired(firstPostedAt, LocalDateTime.now()))
+                .orElse(false);
     }
 
     private String presignGetUrl(String s3Key, Duration expiration) {
@@ -196,9 +214,12 @@ public class StreamReplayServiceImpl implements StreamReplayService {
         if (bandIds.isEmpty())
             return CursorPage.empty();
 
+        // 보관 기간(72시간)이 지난 다시보기는 삭제 전이라도 제외 (만료 삭제와 같은 기준)
+        LocalDateTime cutoff = ReplayExpirationService.retentionCutoff(LocalDateTime.now());
+
         List<StreamReplay> rows = switch (sort) {
-            case LATEST -> streamReplayRepository.findReplayPageLatestByBandIds(bandIds, cursor, PageRequest.ofSize(size + 1));
-            case POPULAR -> streamReplayRepository.findReplayPagePopularByBandIds(bandIds, cursorViewCount, cursor, PageRequest.ofSize(size + 1));
+            case LATEST -> streamReplayRepository.findReplayPageLatestByBandIds(bandIds, cursor, cutoff, PageRequest.ofSize(size + 1));
+            case POPULAR -> streamReplayRepository.findReplayPagePopularByBandIds(bandIds, cursorViewCount, cursor, cutoff, PageRequest.ofSize(size + 1));
         };
 
         return assemblePage(rows, size);
@@ -276,9 +297,12 @@ public class StreamReplayServiceImpl implements StreamReplayService {
                 return CursorPage.empty();
         }
 
+        // 보관 기간(72시간)이 지난 다시보기는 삭제 전이라도 제외 (만료 삭제와 같은 기준)
+        LocalDateTime cutoff = ReplayExpirationService.retentionCutoff(LocalDateTime.now());
+
         List<StreamReplay> rows = switch (sort) {
-            case LATEST -> streamReplayRepository.findReplayPageLatest(cursor, PageRequest.ofSize(size + 1));
-            case POPULAR -> streamReplayRepository.findReplayPagePopular(cursorViewCount, cursor, PageRequest.ofSize(size + 1));
+            case LATEST -> streamReplayRepository.findReplayPageLatest(cursor, cutoff, PageRequest.ofSize(size + 1));
+            case POPULAR -> streamReplayRepository.findReplayPagePopular(cursorViewCount, cursor, cutoff, PageRequest.ofSize(size + 1));
         };
 
         return assemblePage(rows, size);

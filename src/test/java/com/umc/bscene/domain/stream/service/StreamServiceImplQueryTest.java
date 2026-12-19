@@ -555,7 +555,7 @@ class StreamServiceImplQueryTest {
             when(bandMemberPort.getBandNameWithBandProfileByBroadcasterId(Set.of(21L, 22L, 23L)))
                     .thenReturn(List.of(StreamFixtures.bandInfo(21L, "밴드21", "https://cdn.test/b21.jpg")));
 
-            when(streamReplayRepository.findLatestReplays(any(Pageable.class)))
+            when(streamReplayRepository.findLatestReplays(any(LocalDateTime.class), any(Pageable.class)))
                     .thenReturn(List.of(
                             StreamFixtures.replay(101L, replaySource31, "s3/31-0.mp4", 60, 7L),
                             StreamFixtures.replay(102L, replaySource32, "s3/32-0.mp4", 90, 0L)
@@ -582,9 +582,14 @@ class StreamServiceImplQueryTest {
 
             // 섹션별 상한
             verify(audioStreamRepository).findLivePage(anyList(), isNull(), eq(PageRequest.ofSize(3)));
-            verify(streamReplayRepository).findLatestReplays(PageRequest.ofSize(8));
+            ArgumentCaptor<LocalDateTime> replayCutoff = ArgumentCaptor.forClass(LocalDateTime.class);
+            ArgumentCaptor<LocalDateTime> homeNow = ArgumentCaptor.forClass(LocalDateTime.class);
+            verify(streamReplayRepository).findLatestReplays(replayCutoff.capture(), eq(PageRequest.ofSize(8)));
             verify(audioStreamRepository).findByStatusAndScheduledAtAfterOrderByScheduledAtAscIdAsc(
-                    eq(StreamStatus.SCHEDULED), any(LocalDateTime.class), eq(PageRequest.ofSize(3)));
+                    eq(StreamStatus.SCHEDULED), homeNow.capture(), eq(PageRequest.ofSize(3)));
+
+            // 다시보기는 보관 기간(72시간)이 지나면 삭제 전이라도 제외: 홈 조회 시각 - 72h를 컷오프로 넘긴다
+            assertThat(replayCutoff.getValue()).isEqualTo(homeNow.getValue().minusHours(72));
 
             // N+1 방지: 섹션마다 정확히 한 번, 각 호출은 해당 섹션의 ID 전체를 담은 Set
             // liveNow는 송출자 활성 프로필 기준, 다시보기/예정은 라이브가 확정한 bandId 기준
@@ -623,7 +628,7 @@ class StreamServiceImplQueryTest {
         void skipsLivePageQueryWhenNoLiveKeys() {
             User fanUser = StreamFixtures.fanUser(1L);
             givenNoLiveKeys();
-            when(streamReplayRepository.findLatestReplays(any(Pageable.class))).thenReturn(List.of());
+            when(streamReplayRepository.findLatestReplays(any(LocalDateTime.class), any(Pageable.class))).thenReturn(List.of());
             when(audioStreamRepository.findByStatusAndScheduledAtAfterOrderByScheduledAtAscIdAsc(
                     eq(StreamStatus.SCHEDULED), any(LocalDateTime.class), any(Pageable.class)))
                     .thenReturn(List.of());
@@ -640,7 +645,7 @@ class StreamServiceImplQueryTest {
         void skipsBandAndAlarmLookupWhenAllSectionsAreEmpty() {
             User fanUser = StreamFixtures.fanUser(1L);
             givenNoLiveKeys();
-            when(streamReplayRepository.findLatestReplays(any(Pageable.class))).thenReturn(List.of());
+            when(streamReplayRepository.findLatestReplays(any(LocalDateTime.class), any(Pageable.class))).thenReturn(List.of());
             when(audioStreamRepository.findByStatusAndScheduledAtAfterOrderByScheduledAtAscIdAsc(
                     eq(StreamStatus.SCHEDULED), any(LocalDateTime.class), any(Pageable.class)))
                     .thenReturn(List.of());
@@ -658,7 +663,7 @@ class StreamServiceImplQueryTest {
         void formatsNullScheduledAtAsNull() {
             User fanUser = StreamFixtures.fanUser(1L);
             givenNoLiveKeys();
-            when(streamReplayRepository.findLatestReplays(any(Pageable.class))).thenReturn(List.of());
+            when(streamReplayRepository.findLatestReplays(any(LocalDateTime.class), any(Pageable.class))).thenReturn(List.of());
             when(audioStreamRepository.findByStatusAndScheduledAtAfterOrderByScheduledAtAscIdAsc(
                     eq(StreamStatus.SCHEDULED), any(LocalDateTime.class), any(Pageable.class)))
                     .thenReturn(List.of(StreamFixtures.scheduledStream(51L, 61L, 81L, null)));

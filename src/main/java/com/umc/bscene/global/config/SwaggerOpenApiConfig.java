@@ -140,6 +140,8 @@ public class SwaggerOpenApiConfig {
             "/posts/{postId}/comments",
             "/posts/{postId}/comments/{commentId}",
             "/posts/{postId}/likes",
+            "/posts/{postId}/reports",
+            "/posts/{postId}/comments/{commentId}/reports",
             "/lives/home",
             "/lives",
             "/lives/{liveId}",

@@ -1,5 +1,6 @@
 package com.umc.bscene.domain.stream.dto.request;
 
+import com.umc.bscene.domain.stream.policy.CoHostPolicy;
 import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -25,7 +26,7 @@ public record StreamCreateRequest(
         LocalDateTime scheduledAt,
 
         // 공동 진행자로 초대할 사용자 ID 목록
-        @Size(max = 10, message = "coHost는 최대 10명까지 지정할 수 있습니다.")
+        @Size(max = CoHostPolicy.MAX_CO_HOSTS, message = "coHost는 최대 10명까지 지정할 수 있습니다.")
         List<@NotNull(message = "coHost 원소는 null일 수 없습니다.") Long> coHost
 ) {
 }
