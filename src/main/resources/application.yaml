@@ -192,6 +192,12 @@ management:
     web:
       exposure:
         include: health, prometheus
+  endpoint:
+    health:
+      probes:
+        # /actuator/health/liveness·readiness 그룹 (Boot 4 기본값이지만 compose healthcheck가 의존하므로 명시)
+        # readiness는 기동 완료 후 UP, DB·Redis·ES 상태와 무관 → ES 장애로 컨테이너가 unhealthy가 되지 않음
+        enabled: true
   metrics:
     distribution:
       percentiles-histogram:
