@@ -2,6 +2,8 @@ package com.umc.bscene.domain.follow.adapter;
 
 import com.umc.bscene.domain.auth.enums.onboarding.Genre;
 import com.umc.bscene.domain.band.entity.Band;
+import com.umc.bscene.domain.follow.dto.BandFollowerCount;
+import com.umc.bscene.domain.follow.dto.GenreBandCount;
 import com.umc.bscene.domain.follow.entity.Follow;
 import com.umc.bscene.domain.follow.repository.FollowRepository;
 import com.umc.bscene.domain.user.dto.response.FollowedBandResponse;
@@ -34,7 +36,7 @@ public class UserAdapter implements FollowPort {
     @Override
     public Map<Genre, Long> countFollowedBandsGroupedByGenre(Long userId) {
         return followRepository.countGroupedByGenre(userId).stream()
-                .collect(Collectors.toMap(row -> (Genre) row[0], row -> (Long) row[1]));
+                .collect(Collectors.toMap(GenreBandCount::genre, GenreBandCount::bandCount));
     }
 
     @Override
@@ -48,7 +50,7 @@ public class UserAdapter implements FollowPort {
         Map<Long, Long> followerCounts = bandIds.isEmpty()
                 ? Map.of()
                 : followRepository.countFollowersByBandIds(bandIds).stream()
-                        .collect(Collectors.toMap(row -> (Long) row[0], row -> (Long) row[1]));
+                        .collect(Collectors.toMap(BandFollowerCount::bandId, BandFollowerCount::followerCount));
 
         List<FollowedBandItem> items = slice.getContent().stream()
                 .map(follow -> toItem(follow, followerCounts))
