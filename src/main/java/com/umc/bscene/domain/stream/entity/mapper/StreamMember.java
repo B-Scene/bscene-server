@@ -16,7 +16,9 @@ import lombok.*;
 @Table(
         uniqueConstraints = {
                 // 동시 공동 진행자 교체 요청이 같은 (user, stream) 조합을 중복 삽입하지 못하도록 방지
-                @UniqueConstraint(name = "uk_stream_member_user_stream", columnNames = {"user_id", "audio_stream_id"})
+                @UniqueConstraint(name = "uk_stream_member_user_stream", columnNames = {"user_id", "audio_stream_id"}),
+                // 진행자 개인 송출 path 중복 발급 방지. V46 마이그레이션이 만든 이름과 같다
+                @UniqueConstraint(name = "uk_stream_member_path", columnNames = "path")
         }
 )
 public class StreamMember extends BaseEntity {
@@ -40,7 +42,7 @@ public class StreamMember extends BaseEntity {
     private StreamMemberStatus status;
 
     // 진행자 고유 path
-    @Column(unique = true, length = 64)
+    @Column(length = 64)
     private String path;
 
     public void assignPath(String path) {

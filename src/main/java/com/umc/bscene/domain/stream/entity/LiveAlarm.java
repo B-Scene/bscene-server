@@ -15,7 +15,8 @@ import java.time.LocalDateTime;
 @Table(
         name = "LiveAlarm",
         uniqueConstraints = {
-                @UniqueConstraint(columnNames = {"audioStreamId", "userId"})
+                // 같은 라이브에 대한 알림 중복 설정 방지. 이름은 V61 마이그레이션과 맞춘다
+                @UniqueConstraint(name = "uk_live_alarm_stream_user", columnNames = {"audioStreamId", "userId"})
         }
 )
 public class LiveAlarm extends BaseEntity {
