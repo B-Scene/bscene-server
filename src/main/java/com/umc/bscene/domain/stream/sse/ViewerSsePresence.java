@@ -1,6 +1,7 @@
 package com.umc.bscene.domain.stream.sse;
 
 import com.umc.bscene.domain.stream.dto.response.CoHostUpgradeEvent;
+import com.umc.bscene.domain.stream.dto.response.LiveEndedEvent;
 import com.umc.bscene.domain.stream.dto.response.StreamRoomResponse;
 import com.umc.bscene.domain.stream.entity.AudioStream;
 import com.umc.bscene.domain.stream.enums.StreamStatus;
@@ -105,6 +106,17 @@ public class ViewerSsePresence {
     /* 업그레이드 수락 결과를 요청자에게만 알린다(coHostUpgradeAccepted). 수신 시 FE가 enterRoom을 재호출한다 */
     public void notifyCoHostUpgradeAccepted(Long liveId, Long requesterId, CoHostUpgradeEvent event) {
         registry.sendToUsers(liveId, List.of(requesterId), "coHostUpgradeAccepted", event);
+    }
+
+    /**
+     * 라이브 종료를 방의 모든 구독자에게 알리고(liveEnded) 연결을 닫는다. 수동·자동 종료 모두 커밋 후 이 메서드를 호출한다.
+     * <p>
+     * 보기 전용(홈 화면) 구독자도 포함한다. 구독 자체가 OPEN 라이브에만 허용되므로 종료 후에는 받을 카운트가 없고,
+     * 타임아웃 없는(0L) emitter라 서버가 닫지 않으면 클라이언트가 끊을 때까지 남는다.
+     * payload는 liveId뿐이라 진행자 전용 정보(멤버 path)를 나르는 타겟 전송과 달리 노출 제약이 없다.
+     */
+    public void notifyLiveEnded(Long liveId) {
+        registry.sendAndCloseRoom(liveId, "liveEnded", new LiveEndedEvent(liveId));
     }
 
     private long currentCount(Long liveId) {

@@ -147,11 +147,11 @@ public class StreamConfig {
     @Bean
     public StreamCleanupScheduler streamCleanupScheduler(
             AudioStreamRepository audioStreamRepository,
-            StringRedisTemplate redisTemplate
+            StreamService streamService
     ) {
         return new StreamCleanupScheduler(
                 audioStreamRepository,
-                redisTemplate
+                streamService
         );
     }
 
