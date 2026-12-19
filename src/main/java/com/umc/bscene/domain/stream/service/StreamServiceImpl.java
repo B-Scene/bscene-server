@@ -55,6 +55,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.redis.core.Cursor;
 import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -621,8 +622,11 @@ public class StreamServiceImpl implements StreamService {
     }
 
     // 예정된 라이브 알림 설정 토글 (설정 → 해제, 미설정 → 설정)
+    // 컨트롤러에서 바로 불리면 트랜잭션 없이 리포지토리 호출마다 각자 커밋한다. 하나의 트랜잭션 안에서 save가 unique 위반으로 실패하면
+    // 트랜잭션이 rollback-only가 되어 catch로 삼켜도 커밋 시 UnexpectedRollbackException(500)이 나기 때문 (noRollbackFor로도 못 막음).
+    // 호출자 트랜잭션이 있으면 참여한다(테스트 트랜잭션 안의 미커밋 데이터를 보도록 NOT_SUPPORTED 대신 SUPPORTS)
     @Override
-    @Transactional(noRollbackFor = DataIntegrityViolationException.class)
+    @Transactional(propagation = Propagation.SUPPORTS)
     public LiveAlarmToggleResponse toggleLiveAlarm(User user, Long liveId) {
 
         AudioStream stream = audioStreamRepository.findById(liveId)
