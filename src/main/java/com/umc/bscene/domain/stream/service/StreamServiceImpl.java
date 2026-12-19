@@ -51,6 +51,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.redis.core.Cursor;
 import org.springframework.data.redis.core.ScanOptions;
@@ -418,8 +419,9 @@ public class StreamServiceImpl implements StreamService {
                 })
                 .toList();
 
-        // 최신 다시보기 8개 (라이브별 대표 세그먼트, 업로드 최신순)
+        // 최신 다시보기 8개 (라이브별 대표 세그먼트, 업로드 최신순). 보관 기간(72시간)이 지난 다시보기는 삭제 전이라도 제외
         List<StreamReplay> replays = streamReplayRepository.findLatestReplays(
+                ReplayExpirationService.retentionCutoff(now),
                 PageRequest.ofSize(FAN_HOME_REPLAY_LIMIT)
         );
         Map<Long, BandInfoForGetLiveResponse.BandInfo> replayBandMap = bandInfoMapByBandIdOf(
@@ -1738,6 +1740,88 @@ public class StreamServiceImpl implements StreamService {
         });
     }
 
+    @Override
+    @Transactional
+    public void inviteCoHost(Long userId, Long liveId, Long inviteeId) {
+        // 라이브 행 X-lock 선점: 같은 라이브의 동시 초대와 직렬화한다. closeStream은 잠금 없이 읽지만
+        // 종료 UPDATE가 같은 행 X-lock을 기다리므로, 먼저 커밋된 종료는 여기서 CLOSED로 보여 초대가 거부된다.
+        // 영속성 컨텍스트에 먼저 올라온 라이브는 잠가도 상태가 갱신되지 않으므로 메서드 첫 조회로 잠근다
+        AudioStream stream = audioStreamRepository.findByIdForUpdate(liveId)
+                .orElseThrow(() -> new StreamException(StreamErrorCode.AUDIO_STREAM_NOT_FOUND));
+
+        // 초대 권한은 방송을 만든 송출자(오너)에게만 있다. 후보·멤버 상태 열거 방지를 위해 가장 먼저 검사
+        if (!stream.getBroadcasterId().equals(userId))
+            throw new StreamException(StreamErrorCode.FORBIDDEN_REQUEST);
+
+        // 타 밴드 프로필로 전환한 상태에서는 이 라이브의 관계자 권한 없음
+        validateActiveBandMatches(userId, stream);
+
+        // 예약(SCHEDULED) 라이브의 초대는 예약 편집(replaceCoHosts)으로 처리한다
+        if (stream.getStatus() != StreamStatus.OPEN)
+            throw new StreamException(StreamErrorCode.AUDIO_STREAM_NOT_LIVE);
+
+        // 라이브가 확정한 밴드의 후보만 초대 가능. 후보 목록에는 송출자 본인(OWNER 표시용)도 있으므로 제외
+        boolean isCandidate = bandMemberPort.getCoHostCandidatesByBandId(stream.getBandId()).stream()
+                .map(CoHostCandidateInfo::userId)
+                .filter(id -> !id.equals(stream.getBroadcasterId()))
+                .anyMatch(id -> id.equals(inviteeId));
+
+        if (!isCandidate)
+            throw new StreamException(StreamErrorCode.INVALID_CO_HOST);
+
+        Optional<StreamMember> existing = streamMemberRepository.findWithStreamByLiveIdAndUserId(liveId, inviteeId);
+
+        if (existing.isPresent()) {
+            StreamMemberStatus status = existing.get().getStatus();
+
+            if (status == StreamMemberStatus.ACCEPTED)
+                throw new StreamException(StreamErrorCode.CO_HOST_ALREADY_ACCEPTED);
+
+            if (status == StreamMemberStatus.INVITED)
+                throw new StreamException(StreamErrorCode.CO_HOST_ALREADY_INVITED);
+
+            // 멤버가 먼저 보낸 업그레이드 요청은 수락 API(acceptCoHostUpgrade)로 처리한다.
+            // 초대로 덮으면 요청이 사라지고, 초대를 자동 수락으로 보는 것은 합의되지 않은 정책이라 409로 안내만 한다
+            if (status == StreamMemberStatus.REQUESTED)
+                throw new StreamException(StreamErrorCode.CO_HOST_UPGRADE_ALREADY_REQUESTED);
+        }
+
+        // TODO(#482 머지 후): validateCoHostCapacity(stream) 호출
+
+        if (existing.isPresent()) {
+            // 남은 REJECTED(과거 거절)는 재초대로 간주해 INVITED로 되돌린다.
+            // 같은 멤버의 업그레이드 요청과의 동시 처리 경합을 조건부 UPDATE로 방어
+            if (streamMemberRepository.transitionStatus(
+                    existing.get().getId(), StreamMemberStatus.REJECTED, StreamMemberStatus.INVITED) == 0)
+                throw new StreamException(StreamErrorCode.CO_HOST_CONFLICT);
+        } else {
+            // getReferenceById 대신 실조회로 존재를 검증 (검증 - 삽입 사이 유저 삭제 시 FK 예외로 500 방지)
+            User invitee = userPort.findAllByIds(Set.of(inviteeId)).stream()
+                    .findFirst()
+                    .orElseThrow(() -> new StreamException(StreamErrorCode.INVALID_CO_HOST));
+
+            try {
+                streamMemberRepository.save(StreamMember.builder()
+                        .user(invitee)
+                        .audioStream(stream)
+                        .status(StreamMemberStatus.INVITED)
+                        .build());
+            } catch (DataIntegrityViolationException | PessimisticLockingFailureException e) {
+                // 같은 멤버의 업그레이드 요청이 먼저 삽입된 경합. H2 등에서는 (user, stream) unique 위반으로,
+                // MySQL에서는 상대 INSERT의 라이브 FK 검사(S-lock)가 이쪽 X-lock을 기다리며 데드락으로 끝날 수 있다
+                throw new StreamException(StreamErrorCode.CO_HOST_CONFLICT);
+            }
+        }
+
+        // 예약 라이브 초대(replaceCoHosts)와 같은 푸시를 커밋 후에 발송. 수락은 decideCoHostInvitation(OPEN 허용)으로 한다
+        notifyCoHostInvitationsAfterCommit(
+                stream.getBandId(),
+                stream.getTitle(),
+                stream.getId(),
+                Set.of(inviteeId)
+        );
+    }
+
     private AudioStream getStream(Long liveId) {
         return audioStreamRepository.findById(liveId)
                 .orElseThrow(() -> new StreamException(StreamErrorCode.AUDIO_STREAM_NOT_FOUND));
@@ -1749,10 +1833,11 @@ public class StreamServiceImpl implements StreamService {
             throw new StreamException(StreamErrorCode.AUDIO_STREAM_NOT_SCHEDULED);
     }
 
+    // 초대 응답은 예약(SCHEDULED)·방송 중(OPEN) 라이브에서만 가능. 종료(CLOSED)·취소(CANCELED)된 라이브의 초대는 전용 코드로 알린다
     private void validateCoHostInvitationDecidable(AudioStream stream) {
         if (stream.getStatus() != StreamStatus.SCHEDULED
                 && stream.getStatus() != StreamStatus.OPEN)
-            throw new StreamException(StreamErrorCode.AUDIO_STREAM_NOT_SCHEDULED);
+            throw new StreamException(StreamErrorCode.CO_HOST_INVITATION_LIVE_ENDED);
     }
 
     // 편집 권한: 요청자의 활성 밴드가 라이브 생성 시 확정된 밴드와 같아야 함 (생성자 본인도 타 밴드 전환 시 불가). 팬 모드 요청은 차단
