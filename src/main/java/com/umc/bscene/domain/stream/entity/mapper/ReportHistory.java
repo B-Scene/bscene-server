@@ -18,6 +18,15 @@ import java.time.LocalDateTime;
 @Builder
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
+@Table(
+        uniqueConstraints = {
+                // 같은 라이브에서 같은 신고자가 같은 대상을 중복 신고하지 못하도록 방지 (동시 요청의 최종 방어선, V59)
+                @UniqueConstraint(
+                        name = "uk_report_history_live_reporter_target",
+                        columnNames = {"audio_stream_id", "reporter_id", "target_user_id"}
+                )
+        }
+)
 public class ReportHistory extends BaseEntity {
 
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
