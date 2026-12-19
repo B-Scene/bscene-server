@@ -305,6 +305,7 @@ public class NotificationService {
     ) {
         PushSendResult result = pushPort.send(
                 pushToken.getToken(),
+                pushToken.getPlatform(),
                 title,
                 body,
                 data

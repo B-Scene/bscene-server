@@ -26,14 +26,27 @@ import org.springframework.http.ResponseEntity;
 public interface NotificationApi {
 
     @Operation(tags = "알림", summary = "푸시 알림 토큰 등록/갱신",
-            description = "현재 기기의 FCM 토큰을 등록하거나 갱신합니다. 지원 플랫폼은 WEB입니다.",
+            description = "로그인한 사용자의 기기에서 발급받은 FCM 등록 토큰을 저장하거나 갱신합니다. "
+                    + "지원 플랫폼은 WEB, ANDROID, IOS입니다. 로그인 후 또는 FCM 토큰이 갱신될 때 호출합니다.",
             security = @SecurityRequirement(name = "bearerAuth"),
             requestBody = @RequestBody(required = true, content = @Content(mediaType = "application/json",
                     schema = @Schema(implementation = PushTokenSaveRequest.class), examples = {
-                            @ExampleObject(name = "요청", value = """
+                            @ExampleObject(name = "WEB", value = """
                                     {
                                       "token": "test-fcm-token-001",
                                       "platform": "WEB"
+                                    }
+                                    """),
+                            @ExampleObject(name = "ANDROID", value = """
+                                    {
+                                      "token": "test-fcm-android-token-001",
+                                      "platform": "ANDROID"
+                                    }
+                                    """),
+                            @ExampleObject(name = "IOS", value = """
+                                    {
+                                      "token": "test-fcm-ios-token-001",
+                                      "platform": "IOS"
                                     }
                                     """)
                     })), responses = {
@@ -62,7 +75,7 @@ public interface NotificationApi {
     );
 
     @Operation(tags = "알림", summary = "푸시 알림 토큰 삭제",
-            description = "현재 계정에 등록된 지정 FCM 토큰을 삭제합니다.",
+            description = "현재 계정에 등록된 지정 FCM 토큰을 삭제합니다. 로그아웃 전이나 기존 토큰을 교체할 때 호출합니다.",
             security = @SecurityRequirement(name = "bearerAuth"),
             requestBody = @RequestBody(required = true, content = @Content(mediaType = "application/json",
                     schema = @Schema(implementation = PushTokenDeleteRequest.class), examples = {
@@ -97,7 +110,9 @@ public interface NotificationApi {
     );
 
     @Operation(tags = "알림", summary = "푸시 알림 테스트",
-            description = "내 계정에 등록된 기기로 테스트 푸시를 발송합니다. 등록 토큰이 없으면 발송 없이 성공으로 응답합니다.",
+            description = "내 계정에 등록된 WEB, ANDROID, IOS 기기로 테스트 푸시를 발송합니다. "
+                    + "WEB에는 데이터 메시지를, 모바일에는 알림과 데이터 메시지를 함께 전달합니다. "
+                    + "등록 토큰이 없으면 발송 없이 성공으로 응답합니다.",
             security = @SecurityRequirement(name = "bearerAuth"),
             requestBody = @RequestBody(required = true, content = @Content(mediaType = "application/json",
                     schema = @Schema(implementation = PushTestSendRequest.class), examples = {
