@@ -16,7 +16,8 @@ import java.util.List;
 @RequiredArgsConstructor
 public class MediaReferenceChecker {
 
-    private static final List<String> REFERENCES = List.of(
+    // MediaReferenceCoverageTest가 엔티티의 파일 주소 컬럼이 빠짐없이 들어 있는지 검사한다
+    static final List<String> REFERENCES = List.of(
             "Band.profileImageUrl",
             "Performance.posterImageUrl",
             "Post.thumbnailUrl",
