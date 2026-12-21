@@ -82,7 +82,7 @@ public interface BandPerformanceApi {
             @ApiResponse(responseCode = "409", description = "같은 내용을 방금 등록함 (10초 안 중복 등록)",
                     content = @Content(mediaType = "application/json",
                             schema = @Schema(implementation = ErrorResponse.class), examples = {
-                                    @ExampleObject(name = "COMMON_409_1", ref = "#/components/examples/COMMON_409_1")
+                                    @ExampleObject(name = "COMMON_409_2", ref = "#/components/examples/COMMON_409_2")
                             }))
     })
     ResponseEntity<SuccessResponse<PerformanceResponse>> createPerformance(
