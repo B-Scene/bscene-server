@@ -45,6 +45,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -110,8 +111,10 @@ class PostCommentServiceTest {
                 .bandMemberProfile(memberProfile(PROFILE_ID)).content(content).build();
     }
 
+    // 조회(getComments)는 일반 조회, 작성·삭제는 잠금 조회를 쓴다
     private void mockPostExists() {
-        when(postRepository.findById(POST_ID)).thenReturn(Optional.of(post()));
+        lenient().when(postRepository.findById(POST_ID)).thenReturn(Optional.of(post()));
+        lenient().when(postRepository.findByIdForUpdate(POST_ID)).thenReturn(Optional.of(post()));
     }
 
     // ---------- getComments ----------
@@ -262,7 +265,7 @@ class PostCommentServiceTest {
 
     @Test
     void createComment_게시물이_없으면_예외() {
-        when(postRepository.findById(POST_ID)).thenReturn(Optional.empty());
+        when(postRepository.findByIdForUpdate(POST_ID)).thenReturn(Optional.empty());
 
         PostException exception = assertThrows(PostException.class,
                 () -> service.createComment(USER_ID, POST_ID, new PostCommentRequest("댓글")));
@@ -399,6 +402,7 @@ class PostCommentServiceTest {
 
     @Test
     void deleteComment_남의_댓글이면_예외() {
+        mockPostExists();
         when(postCommentRepository.findById(COMMENT_ID))
                 .thenReturn(Optional.of(comment(COMMENT_ID, OTHER_USER_ID, "남의 댓글")));
 
@@ -411,6 +415,7 @@ class PostCommentServiceTest {
 
     @Test
     void deleteComment_성공시_삭제하고_commentId만_반환한다() {
+        mockPostExists();
         PostComment comment = comment(COMMENT_ID, USER_ID, "댓글");
         when(postCommentRepository.findById(COMMENT_ID)).thenReturn(Optional.of(comment));
 

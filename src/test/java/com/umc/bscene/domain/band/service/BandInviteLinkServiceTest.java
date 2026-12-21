@@ -77,7 +77,7 @@ class BandInviteLinkServiceTest {
 
     @Test
     void issueInviteLink_밴드가_존재하지_않으면_예외() {
-        when(bandRepository.findById(BAND_ID))
+        when(bandRepository.findByIdForUpdate(BAND_ID))
                 .thenReturn(Optional.empty());
 
         BandException exception = assertThrows(
@@ -96,7 +96,7 @@ class BandInviteLinkServiceTest {
 
     @Test
     void issueInviteLink_정식_멤버도_발급할_수_있다() {
-        when(bandRepository.findById(BAND_ID))
+        when(bandRepository.findByIdForUpdate(BAND_ID))
                 .thenReturn(Optional.of(band));
         when(bandMemberRepository.existsByBand_IdAndUser_IdAndStatusAndMemberType(
                 BAND_ID, OTHER_USER_ID, BandMemberStatus.ACCEPTED, BandMemberType.MEMBER
@@ -119,7 +119,7 @@ class BandInviteLinkServiceTest {
 
     @Test
     void issueInviteLink_오너나_정식_멤버가_아니면_예외() {
-        when(bandRepository.findById(BAND_ID))
+        when(bandRepository.findByIdForUpdate(BAND_ID))
                 .thenReturn(Optional.of(band));
 
         BandException exception = assertThrows(
@@ -140,7 +140,7 @@ class BandInviteLinkServiceTest {
     void issueInviteLink_기존_링크가_없으면_새로_생성한다() {
         LocalDateTime beforeCall = LocalDateTime.now();
 
-        when(bandRepository.findById(BAND_ID))
+        when(bandRepository.findByIdForUpdate(BAND_ID))
                 .thenReturn(Optional.of(band));
         when(bandInviteLinkRepository.findByBand_IdAndMemberType(
                 BAND_ID,
@@ -178,7 +178,7 @@ class BandInviteLinkServiceTest {
                 BandMemberType.MEMBER
         );
 
-        when(bandRepository.findById(BAND_ID))
+        when(bandRepository.findByIdForUpdate(BAND_ID))
                 .thenReturn(Optional.of(band));
         when(bandInviteLinkRepository.findByBand_IdAndMemberType(
                 BAND_ID,
@@ -207,7 +207,7 @@ class BandInviteLinkServiceTest {
         );
         LocalDateTime beforeCall = LocalDateTime.now();
 
-        when(bandRepository.findById(BAND_ID))
+        when(bandRepository.findByIdForUpdate(BAND_ID))
                 .thenReturn(Optional.of(band));
         when(bandInviteLinkRepository.findByBand_IdAndMemberType(
                 BAND_ID,
@@ -424,6 +424,30 @@ class BandInviteLinkServiceTest {
                 .getReferenceById(OTHER_USER_ID);
         verify(bandMemberRepository, never())
                 .save(any(BandMember.class));
+    }
+
+    @Test
+    void enterInviteLink_동시_요청으로_unique_위반이_나면_409로_변환한다() {
+        BandInviteLink inviteLink = inviteLink(
+                "member-token",
+                LocalDateTime.now().plusDays(3),
+                BandMemberType.MEMBER
+        );
+        when(bandInviteLinkRepository.findByToken("member-token"))
+                .thenReturn(Optional.of(inviteLink));
+        when(bandMemberRepository.existsByBand_IdAndUser_Id(BAND_ID, OTHER_USER_ID))
+                .thenReturn(false);
+        when(userRepository.getReferenceById(OTHER_USER_ID))
+                .thenReturn(user(OTHER_USER_ID));
+        when(bandMemberRepository.save(any(BandMember.class)))
+                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("uk_band_member"));
+
+        BandException exception = assertThrows(
+                BandException.class,
+                () -> service.enterInviteLink(OTHER_USER_ID, "member-token")
+        );
+
+        assertThat(exception.getBaseResponseCode()).isEqualTo(BandErrorCode.ALREADY_BAND_MEMBER);
     }
 
     @Test

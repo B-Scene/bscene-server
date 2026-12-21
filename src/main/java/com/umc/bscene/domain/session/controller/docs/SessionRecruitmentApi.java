@@ -96,7 +96,12 @@ public interface SessionRecruitmentApi {
             @ApiResponse(responseCode = "404", description = "대상 없음", content = @Content(
                     mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = {
                             @ExampleObject(name = "BAND404_2", ref = "#/components/examples/BAND404_2")
-                    }))
+                    })),
+            @ApiResponse(responseCode = "409", description = "같은 내용을 방금 등록함 (10초 안 중복 등록)",
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(implementation = ErrorResponse.class), examples = {
+                                    @ExampleObject(name = "COMMON_409_2", ref = "#/components/examples/COMMON_409_2")
+                            }))
     })
     SuccessResponse<SessionRecruitmentCreateResponse> createSessionRecruitment(
             @Parameter(hidden = true) AuthMember authMember,
