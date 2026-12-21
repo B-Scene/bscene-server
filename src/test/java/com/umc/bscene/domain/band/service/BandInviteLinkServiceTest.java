@@ -35,6 +35,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import java.util.HashSet;
+import java.util.Set;
 
 @ExtendWith(MockitoExtension.class)
 class BandInviteLinkServiceTest {
@@ -254,8 +256,8 @@ class BandInviteLinkServiceTest {
         assertThat(response.bandName()).isEqualTo("밴드" + BAND_ID);
         assertThat(response.bandProfileImageUrl())
                 .isEqualTo("https://example.com/band.jpg");
-        assertThat(response.genre()).isEqualTo(Genre.HARD_ROCK);
-        assertThat(response.region()).isEqualTo(Region.SEOUL);
+        assertThat(response.genres()).containsExactly(Genre.HARD_ROCK);
+        assertThat(response.regions()).containsExactly(Region.SEOUL);
         assertThat(response.memberType())
                 .isEqualTo(BandMemberType.SESSION);
         assertThat(response.expiresAt()).isEqualTo(expiresAt);
@@ -487,8 +489,8 @@ class BandInviteLinkServiceTest {
                 .id(id)
                 .owner(user(ownerId))
                 .name("밴드" + id)
-                .genre(Genre.HARD_ROCK)
-                .region(Region.SEOUL)
+                .genres(new HashSet<>(Set.of(Genre.HARD_ROCK)))
+                .regions(new HashSet<>(Set.of(Region.SEOUL)))
                 .profileImageUrl("https://example.com/band.jpg")
                 .build();
     }

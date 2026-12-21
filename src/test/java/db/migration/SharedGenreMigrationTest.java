@@ -64,7 +64,8 @@ class SharedGenreMigrationTest {
                 .migrate();
 
         try (Connection connection = DriverManager.getConnection(URL, "sa", "")) {
-            assertThat(genres(connection, "Band", "id"))
+            // V63에서 Band.genre는 band_genres 컬렉션 테이블로 옮겨진다 (마이그레이션이 소문자 식별자를 따옴표로 생성)
+            assertThat(bandGenres(connection))
                     .containsExactly("INDIE", "FOLK_ROCK", "ETC", "METAL");
             assertThat(genres(connection, "Performance", "id"))
                     .containsExactly("PUNK_ROCK", "ETC", "JAZZ");
@@ -79,6 +80,16 @@ class SharedGenreMigrationTest {
         try (Statement statement = connection.createStatement();
              ResultSet resultSet = statement.executeQuery(
                      "SELECT genre FROM " + table + " ORDER BY " + idColumn)) {
+            while (resultSet.next()) genres.add(resultSet.getString(1));
+        }
+        return genres;
+    }
+
+    private List<String> bandGenres(Connection connection) throws Exception {
+        List<String> genres = new ArrayList<>();
+        try (Statement statement = connection.createStatement();
+             ResultSet resultSet = statement.executeQuery(
+                     "SELECT \"genre\" FROM \"band_genres\" ORDER BY \"band_id\"")) {
             while (resultSet.next()) genres.add(resultSet.getString(1));
         }
         return genres;

@@ -52,8 +52,8 @@ public interface FanHomePerformanceApi {
                                           {
                                             "bandId": 1,
                                             "name": "WAVY",
-                                            "genre": "인디",
-                                            "region": "서울",
+                                            "genres": ["인디"],
+                                            "regions": ["서울"],
                                             "profileImageUrl": "https://cdn.bscene.com/band/wavy.png"
                                           }
                                         ]
@@ -88,8 +88,8 @@ public interface FanHomePerformanceApi {
                                           {
                                             "bandId": 2,
                                             "name": "달빛창가",
-                                            "genre": "포크록",
-                                            "region": "서울",
+                                            "genres": ["포크록"],
+                                            "regions": ["서울"],
                                             "profileImageUrl": null
                                           }
                                         ]

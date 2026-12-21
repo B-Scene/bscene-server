@@ -53,6 +53,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -87,13 +88,13 @@ public class BandService {
             throw new BandException(BandErrorCode.DUPLICATE_BAND_NAME);
         }
 
-        BandMemberProfile bandMemberProfile = getOwnBandMemberProfile(request.bandMemberProfileId(), ownerId);
+        BandMemberProfile bandMemberProfile = resolveOwnerProfile(ownerId, request);
 
         Band band = Band.builder()
                 .owner(userRepository.getReferenceById(ownerId))
                 .name(request.name())
-                .genre(request.genre())
-                .region(request.region())
+                .genres(new HashSet<>(request.genres()))
+                .regions(new HashSet<>(request.regions()))
                 .profileImageUrl(request.profileImageUrl())
                 .description(request.description())
                 .status(BandStatus.PENDING)
@@ -190,8 +191,8 @@ public class BandService {
 
         band.update(
                 request.name(),
-                request.genre(),
-                request.region(),
+                request.genres(),
+                request.regions(),
                 request.profileImageUrl(),
                 request.description()
         );
@@ -532,6 +533,20 @@ public class BandService {
         if (!bandPermissionPolicy.canManage(band, userId)) {
             throw new BandException(forbiddenCode);
         }
+    }
+
+    // 오너 프로필: 기존 프로필 선택(bandMemberProfileId) 또는 새 프로필 입력(ownerProfile) 중 정확히 하나
+    private BandMemberProfile resolveOwnerProfile(Long ownerId, BandCreateRequest request) {
+        boolean hasExisting = request.bandMemberProfileId() != null;
+        boolean hasNew = request.ownerProfile() != null;
+
+        if (hasExisting == hasNew) {
+            throw new BandException(BandErrorCode.INVALID_OWNER_PROFILE_INPUT);
+        }
+
+        return hasExisting
+                ? getOwnBandMemberProfile(request.bandMemberProfileId(), ownerId)
+                : bandMemberProfileService.createProfileEntity(ownerId, request.ownerProfile());
     }
 
     private BandMemberProfile getOwnBandMemberProfile(Long bandMemberProfileId, Long userId) {

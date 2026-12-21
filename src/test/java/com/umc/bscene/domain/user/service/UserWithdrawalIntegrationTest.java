@@ -69,6 +69,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * 회원 탈퇴 통합 테스트 (H2).
@@ -291,7 +293,7 @@ class UserWithdrawalIntegrationTest {
 
     private static Band band(String name, User owner) {
         return Band.builder()
-                .owner(owner).name(name).genre(Genre.INDIE).region(Region.SEOUL).status(BandStatus.ACCEPTED)
+                .owner(owner).name(name).genres(new HashSet<>(Set.of(Genre.INDIE))).regions(new HashSet<>(Set.of(Region.SEOUL))).status(BandStatus.ACCEPTED)
                 .build();
     }
 

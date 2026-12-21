@@ -75,6 +75,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import java.util.HashSet;
+import java.util.Set;
 
 @SpringBootTest(properties = "swagger.admin.token=test-swagger-credential")
 @ActiveProfiles("qa")
@@ -252,7 +254,8 @@ class SwaggerOpenApiTest {
         assertThat(result.path("oneOf").size()).isEqualTo(2);
         paths.path("/users/me/follows").at("/get/responses/200/content/application~1json/examples")
                 .elements().forEachRemaining(example -> example.at("/value/result/items").forEach(item ->
-                        assertThat(Genre.valueOf(item.path("genre").asText())).isNotNull()));
+                        item.path("genres").forEach(genre ->
+                                assertThat(Genre.valueOf(genre.asText())).isNotNull())));
     }
 
     @Test
@@ -1153,8 +1156,8 @@ class SwaggerOpenApiTest {
     private Band createAcceptedBand() {
         User owner = users.save(User.builder().name("테스트")
                 .birthDate(LocalDate.of(2000, 1, 1)).gender(Gender.FEMALE).build());
-        Band band = bands.save(Band.builder().owner(owner).name("APPLE").genre(Genre.INDIE)
-                .region(Region.SEOUL).status(BandStatus.ACCEPTED).build());
+        Band band = bands.save(Band.builder().owner(owner).name("APPLE").genres(new HashSet<>(Set.of(Genre.INDIE)))
+                .regions(new HashSet<>(Set.of(Region.SEOUL))).status(BandStatus.ACCEPTED).build());
         bandMembers.save(BandMember.builder().band(band).user(owner).status(BandMemberStatus.ACCEPTED).build());
         return band;
     }

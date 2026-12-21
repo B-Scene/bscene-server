@@ -16,6 +16,7 @@ import org.springframework.data.elasticsearch.annotations.MultiField;
 import org.springframework.data.elasticsearch.annotations.Setting;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 밴드 검색용 문서. 문서 ID = Band PK (재색인 시 같은 ID로 덮어써 멱등)
@@ -57,12 +58,12 @@ public class BandDocument {
     @Field(type = FieldType.Text, analyzer = "korean", searchAnalyzer = "korean_search")
     private String description;
 
-    // 필터용
+    // 필터용 (밴드는 장르·지역 복수 — keyword 배열로 색인)
     @Field(type = FieldType.Keyword)
-    private String genre;
+    private List<String> genres;
 
     @Field(type = FieldType.Keyword)
-    private String region;
+    private List<String> regions;
 
     // 정렬(동점 시 최신 등록순)용
     @Field(type = FieldType.Date, format = DateFormat.date_hour_minute_second)
@@ -84,8 +85,8 @@ public class BandDocument {
                 .popularity(followerCount)
                 .name(band.getName())
                 .description(band.getDescription())
-                .genre(band.getGenre().name())
-                .region(band.getRegion().name())
+                .genres(band.getGenres().stream().map(Enum::name).toList())
+                .regions(band.getRegions().stream().map(Enum::name).toList())
                 .createdAt(band.getCreatedAt())
                 .profileImageUrl(band.getProfileImageUrl())
                 .build();
