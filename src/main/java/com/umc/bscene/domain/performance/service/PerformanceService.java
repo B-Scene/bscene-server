@@ -24,6 +24,7 @@ import com.umc.bscene.domain.performance.repository.PerformanceParticipationRepo
 import com.umc.bscene.domain.performance.repository.PerformanceRepository;
 import com.umc.bscene.domain.performance.response.code.PerformanceErrorCode;
 import com.umc.bscene.domain.search.event.PerformanceChangedEvent;
+import com.umc.bscene.global.util.CreationLog;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -85,6 +86,7 @@ public class PerformanceService {
         eventPublisher.publishEvent(new PerformanceChangedEvent(savedPerformance.getId()));
 
         notifyFollowersAfterCommit(savedPerformance);
+        CreationLog.afterCommit(CreationLog.Target.PERFORMANCE, userId, savedPerformance.getId(), bandId);
 
         return PerformanceResponse.of(savedPerformance, 0L, false);
     }
