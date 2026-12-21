@@ -275,7 +275,7 @@ class PostServiceTest {
 
     @Test
     void deletePost_밴드멤버가_아니면_예외() {
-        when(postRepository.findById(POST_ID)).thenReturn(Optional.of(post(PostType.TEXT)));
+        when(postRepository.findByIdForUpdate(POST_ID)).thenReturn(Optional.of(post(PostType.TEXT)));
         when(bandMemberRepository.existsByBand_IdAndUser_IdAndStatus(eq(BAND_ID), eq(USER_ID), any())).thenReturn(false);
 
         PostException exception = assertThrows(PostException.class, () -> service.deletePost(USER_ID, POST_ID));
@@ -287,7 +287,7 @@ class PostServiceTest {
     @Test
     void deletePost_성공시_삭제된다() {
         Post post = post(PostType.TEXT);
-        when(postRepository.findById(POST_ID)).thenReturn(Optional.of(post));
+        when(postRepository.findByIdForUpdate(POST_ID)).thenReturn(Optional.of(post));
         when(bandMemberRepository.existsByBand_IdAndUser_IdAndStatus(eq(BAND_ID), eq(USER_ID), any())).thenReturn(true);
 
         service.deletePost(USER_ID, POST_ID);

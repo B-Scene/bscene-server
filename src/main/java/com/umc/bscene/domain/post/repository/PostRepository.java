@@ -1,5 +1,7 @@
 package com.umc.bscene.domain.post.repository;
 
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
 import com.umc.bscene.domain.band.annotation.IncludesPendingBands;
 import com.umc.bscene.domain.post.entity.Post;
 import com.umc.bscene.domain.post.entity.PostMedia;
@@ -67,4 +69,12 @@ public interface PostRepository extends JpaRepository<Post, Long> {
             "WHERE b.id = :bandId " +
             "AND b.status = com.umc.bscene.domain.band.enums.BandStatus.ACCEPTED")
     List<Post> findAllByBandIdWithBandAndTags(@Param("bandId") Long bandId);
+
+    // 게시물 삭제와 댓글·좋아요 작성/삭제가 겹치지 않게 게시물 행을 잠근다 (SELECT ... FOR UPDATE)
+    // 겹치면 삭제 쪽 FK 위반, 이미 지워진 행 재삭제 등으로 500이 난다.
+    // 공유 잠금(FOR SHARE)은 테스트 DB(H2)가 지원하지 않아 쓰기 잠금으로 통일했다 (트랜잭션이 짧아 대기는 짧다)
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Post p WHERE p.id = :id")
+    @IncludesPendingBands(reason = "잠금용 조회 - 밴드 멤버 검증은 각 서비스에서 한다")
+    Optional<Post> findByIdForUpdate(@Param("id") Long id);
 }

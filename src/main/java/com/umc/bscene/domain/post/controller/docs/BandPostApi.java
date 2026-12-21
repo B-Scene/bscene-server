@@ -77,7 +77,12 @@ public interface BandPostApi {
                             schema = @Schema(implementation = ErrorResponse.class), examples = {
                                     @ExampleObject(name = "BAND404_1", ref = "#/components/examples/BAND404_1")
                             })),
-            @ApiResponse(responseCode = "401", ref = "#/components/responses/AuthenticationRequired")
+            @ApiResponse(responseCode = "401", ref = "#/components/responses/AuthenticationRequired"),
+            @ApiResponse(responseCode = "409", description = "같은 내용을 방금 등록함 (10초 안 중복 등록)",
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(implementation = ErrorResponse.class), examples = {
+                                    @ExampleObject(name = "COMMON_409_1", ref = "#/components/examples/COMMON_409_1")
+                            }))
     })
     ResponseEntity<SuccessResponse<PostCreateResponse>> createPost(
             @Parameter(hidden = true) AuthMember authMember,

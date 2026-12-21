@@ -1,5 +1,7 @@
 package com.umc.bscene.domain.post.controller;
 
+import java.util.List;
+import com.umc.bscene.global.util.DuplicateSubmissionGuard;
 import com.umc.bscene.domain.post.controller.docs.BandPostApi;
 import com.umc.bscene.domain.post.controller.docs.ExplorePostApi;
 import com.umc.bscene.domain.post.dto.request.PostCreateRequest;
@@ -27,6 +29,7 @@ public class PostController implements BandPostApi, ExplorePostApi {
 
     private final PostService postService;
     private final PostDetailService postDetailService;
+    private final DuplicateSubmissionGuard duplicateSubmissionGuard;
 
     // 콘텐츠 등록 API (밴드 멤버만 가능)
     @PostMapping("/bands/{bandId}/posts")
@@ -35,7 +38,11 @@ public class PostController implements BandPostApi, ExplorePostApi {
             @PathVariable Long bandId,
             @Valid @RequestBody PostCreateRequest request
     ) {
-        PostCreateResponse response = postService.createPost(authMember.getUser().getId(), bandId, request);
+        Long userId = authMember.getUser().getId();
+        // 같은 밴드에 같은 내용을 연달아 등록하면 409
+        PostCreateResponse response = duplicateSubmissionGuard.execute(
+                "post", userId, List.of(bandId, request),
+                () -> postService.createPost(userId, bandId, request));
         SuccessResponse<PostCreateResponse> successResponse = SuccessResponse.of(
                 response,
                 PostSuccessCode.POST_CREATE_SUCCESS

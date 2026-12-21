@@ -160,7 +160,9 @@ public class PostService {
     // 콘텐츠 삭제 (밴드 멤버만 가능)
     @Transactional
     public void deletePost(Long userId, Long postId) {
-        Post post = getPost(postId);
+        // 삭제 중에 댓글·좋아요가 새로 붙으면 FK 위반(500)이 나므로 게시물 행을 잠그고 시작한다
+        Post post = postRepository.findByIdForUpdate(postId)
+                .orElseThrow(() -> new PostException(PostErrorCode.POST_NOT_FOUND));
         validateBandMember(post.getBand(), userId);
 
         postRepository.delete(post);
