@@ -1,5 +1,6 @@
 package com.umc.bscene.global.media.service;
 
+import software.amazon.awssdk.services.s3.model.S3Exception;
 import com.umc.bscene.global.media.entity.MediaCleanupCandidate;
 import com.umc.bscene.global.media.enums.MediaCategory;
 import com.umc.bscene.global.media.event.MediaReleasedEvent;
@@ -42,6 +43,8 @@ public class MediaCleanupService {
     private static final Set<String> CATEGORY_PREFIXES = Arrays.stream(MediaCategory.values())
             .map(category -> category.name().toLowerCase(Locale.ROOT))
             .collect(Collectors.toUnmodifiableSet());
+    // ETC는 어디에 저장되는지 서버가 알 수 없어(예: 쪽지 본문) 미사용 업로드 추적에서 뺀다
+    private static final String UNTRACKED_UPLOAD_PREFIX = MediaCategory.ETC.name().toLowerCase(Locale.ROOT) + "/";
     private static final Pattern UUID_PREFIX = Pattern.compile(
             "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
@@ -66,8 +69,10 @@ public class MediaCleanupService {
     // 기록에 실패해도 업로드 URL 발급은 막지 않는다 (최악의 경우 파일 하나가 정리되지 않고 남음)
     public void trackUpload(String fileUrl) {
         try {
-            objectKey(fileUrl).ifPresent(key ->
-                    candidateRepository.save(new MediaCleanupCandidate(key, LocalDateTime.now().plus(UNUSED_UPLOAD_GRACE))));
+            objectKey(fileUrl)
+                    .filter(key -> !key.startsWith(UNTRACKED_UPLOAD_PREFIX))
+                    .ifPresent(key -> candidateRepository.save(
+                            new MediaCleanupCandidate(key, LocalDateTime.now().plus(UNUSED_UPLOAD_GRACE))));
         } catch (RuntimeException e) {
             log.warn("[MEDIA-CLEANUP] 업로드 기록 실패: fileUrl={}", fileUrl, e);
         }
@@ -103,6 +108,11 @@ public class MediaCleanupService {
         try {
             s3Client.deleteObject(request -> request.bucket(bucket).key(key));
         } catch (SdkException e) {
+            // 업로드 URL만 받고 실제로 올리지 않은 파일: 이미 없는 것이므로 지운 것으로 본다 (OCI는 404를 돌려줄 수 있음)
+            if (e instanceof S3Exception s3Exception && s3Exception.statusCode() == 404) {
+                candidateRepository.delete(candidate);
+                return;
+            }
             if (candidate.getAttempts() + 1 >= MAX_ATTEMPTS) {
                 log.error("[MEDIA-CLEANUP] 파일 삭제를 포기합니다: key={}, attempts={}", key, candidate.getAttempts() + 1, e);
                 candidateRepository.delete(candidate);

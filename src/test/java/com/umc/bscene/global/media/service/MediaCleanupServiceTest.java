@@ -12,6 +12,7 @@ import org.springframework.data.domain.Pageable;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 import java.time.LocalDateTime;
@@ -72,6 +73,29 @@ class MediaCleanupServiceTest {
         assertThat(saved.getAllValues().get(0).getDueAt()).isAfterOrEqualTo(before.plusHours(24));
         assertThat(saved.getAllValues().get(1).getDueAt())
                 .isAfterOrEqualTo(before.plusHours(1)).isBefore(before.plusHours(2));
+    }
+
+    @Test
+    @DisplayName("ETC 업로드는 어디에 저장되는지 알 수 없어 추적하지 않는다")
+    void etcUploadIsNotTracked() {
+        service.trackUpload(BASE + "/etc/" + ID + ".png");
+
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("스토리지에 이미 없는 파일(404)은 지운 것으로 보고 재시도하지 않는다")
+    @SuppressWarnings("unchecked")
+    void missingObjectCountsAsDeleted() {
+        MediaCleanupCandidate candidate = due(KEY);
+        when(s3Client.deleteObject(any(Consumer.class))).thenThrow(
+                (Throwable) S3Exception.builder().statusCode(404).message("NoSuchKey").build());
+
+        service.processDue(NOW);
+
+        verify(repository).delete(candidate);
+        verify(repository, never()).save(candidate);
+        assertThat(candidate.getAttempts()).isZero();
     }
 
     @Test
