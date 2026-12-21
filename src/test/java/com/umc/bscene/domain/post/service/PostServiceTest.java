@@ -43,6 +43,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.util.HashSet;
+import java.util.Set;
 
 @ExtendWith(MockitoExtension.class)
 class PostServiceTest {
@@ -79,7 +81,7 @@ class PostServiceTest {
 
     private Band band() {
         // 검수를 통과해 활동 가능한 밴드 (Band.builder 기본값은 PENDING - 활동 생성이 차단됨)
-        return Band.builder().id(BAND_ID).name("밴드").genre(Genre.HARD_ROCK).region(Region.SEOUL)
+        return Band.builder().id(BAND_ID).name("밴드").genres(new HashSet<>(Set.of(Genre.HARD_ROCK))).regions(new HashSet<>(Set.of(Region.SEOUL)))
                 .status(BandStatus.ACCEPTED).build();
     }
 

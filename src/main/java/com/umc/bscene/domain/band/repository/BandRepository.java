@@ -38,18 +38,20 @@ public interface BandRepository extends JpaRepository<Band, Long> {
 
     // 밴드 추천 후보군 조회 : 선호 장르가 일치하는 검수 통과 밴드
     @Query("""
-select b
+select distinct b
 from Band b
-where b.genre in :genres
+join b.genres g
+where g in :genres
     and b.status = com.umc.bscene.domain.band.enums.BandStatus.ACCEPTED
 """)
     List<Band> findByGenreIn(@Param("genres") Collection<Genre> genres);
 
     // 밴드 추천 후보군 조회 : 선호 지역이 일치하는 검수 통과 밴드
     @Query("""
-select b
+select distinct b
 from Band b
-where b.region in :regions
+join b.regions r
+where r in :regions
     and b.status = com.umc.bscene.domain.band.enums.BandStatus.ACCEPTED
 """)
     List<Band> findByRegionIn(@Param("regions") Collection<Region> regions);

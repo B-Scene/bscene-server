@@ -46,6 +46,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.util.HashSet;
+import java.util.Set;
 
 @ExtendWith(MockitoExtension.class)
 class BandVerifyServiceTest {
@@ -104,8 +106,8 @@ class BandVerifyServiceTest {
                 .id(id)
                 .owner(User.builder().id(REQUESTER_ID).build())
                 .name("밴드" + id)
-                .genre(Genre.INDIE)
-                .region(Region.SEOUL)
+                .genres(new HashSet<>(Set.of(Genre.INDIE)))
+                .regions(new HashSet<>(Set.of(Region.SEOUL)))
                 .status(BandStatus.PENDING)
                 .build();
     }
@@ -115,8 +117,8 @@ class BandVerifyServiceTest {
                 .id(id)
                 .owner(User.builder().id(ownerId).build())
                 .name(name)
-                .genre(Genre.INDIE)
-                .region(Region.SEOUL)
+                .genres(new HashSet<>(Set.of(Genre.INDIE)))
+                .regions(new HashSet<>(Set.of(Region.SEOUL)))
                 .status(BandStatus.ACCEPTED)
                 .build();
     }

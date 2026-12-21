@@ -114,8 +114,8 @@ public class BandRecommendationServiceV1Impl implements BandRecommendationServic
             Set<Long> recentPerformanceBandIds
     ) {
         int score = 0;
-        if (preferredGenres.contains(band.getGenre())) score += GENRE_MATCH_SCORE;
-        if (preferredRegions.contains(band.getRegion())) score += REGION_MATCH_SCORE;
+        if (band.hasAnyGenre(preferredGenres)) score += GENRE_MATCH_SCORE;
+        if (band.hasAnyRegion(preferredRegions)) score += REGION_MATCH_SCORE;
         if (recentPostBandIds.contains(band.getId())) score += RECENT_POST_SCORE;
         if (recentPerformanceBandIds.contains(band.getId())) score += RECENT_PERFORMANCE_SCORE;
         return score;

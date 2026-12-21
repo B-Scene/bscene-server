@@ -36,6 +36,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.util.HashSet;
+import java.util.Set;
 
 @ExtendWith(MockitoExtension.class)
 class SessionRecruitmentCommandServiceImplTest {
@@ -288,8 +290,8 @@ class SessionRecruitmentCommandServiceImplTest {
                 .id(20L)
                 .owner(User.builder().id(ownerId).name("소유자").build())
                 .name("테스트 밴드")
-                .genre(Genre.HARD_ROCK)
-                .region(Region.SEOUL)
+                .genres(new HashSet<>(Set.of(Genre.HARD_ROCK)))
+                .regions(new HashSet<>(Set.of(Region.SEOUL)))
                 .status(BandStatus.ACCEPTED)
                 .build();
     }

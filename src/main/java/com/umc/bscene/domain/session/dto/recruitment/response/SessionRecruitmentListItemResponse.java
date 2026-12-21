@@ -6,6 +6,7 @@ import lombok.Builder;
 import lombok.Getter;
 
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+import java.util.List;
 
 @Getter
 @Builder
@@ -17,8 +18,8 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
         "isInterested",
         "recruitmentTitle",
         "bandName",
-        "bandGenre",
-        "bandRegion",
+        "bandGenres",
+        "bandRegions",
         "postedAgo",
         "summary",
         "part",
@@ -30,8 +31,8 @@ public class SessionRecruitmentListItemResponse {
     private Long bandId;
     private String recruitmentTitle;
     private String bandName;
-    private String bandGenre;
-    private String bandRegion;
+    private List<String> bandGenres;
+    private List<String> bandRegions;
     private Long postedAgo;
     private String summary;
     private Part part;

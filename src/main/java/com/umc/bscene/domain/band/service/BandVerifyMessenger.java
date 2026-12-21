@@ -87,8 +87,8 @@ public class BandVerifyMessenger {
         return new BandVerifyMessage(
                 creationRequest.getId(),
                 band.getName(),
-                band.getGenre().getName(),
-                band.getRegion().getName(),
+                String.join(", ", band.getGenreNames()),
+                String.join(", ", band.getRegionNames()),
                 band.getDescription(),
                 band.getProfileImageUrl()
         );

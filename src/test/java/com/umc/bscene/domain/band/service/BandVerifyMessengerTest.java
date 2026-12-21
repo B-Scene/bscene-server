@@ -24,6 +24,8 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.util.HashSet;
+import java.util.Set;
 
 @ExtendWith(MockitoExtension.class)
 class BandVerifyMessengerTest {
@@ -47,8 +49,8 @@ class BandVerifyMessengerTest {
                 .id(10L)
                 .owner(User.builder().id(1L).build())
                 .name("대일밴드")
-                .genre(Genre.INDIE)
-                .region(Region.SEOUL)
+                .genres(new HashSet<>(Set.of(Genre.INDIE)))
+                .regions(new HashSet<>(Set.of(Region.SEOUL)))
                 .description("상처에는 역시 대일 밴드")
                 .status(BandStatus.PENDING)
                 .build();
@@ -74,8 +76,8 @@ class BandVerifyMessengerTest {
         verify(discordVerifyPort).sendVerifyMessage(argThat(message ->
                 message.requestId().equals(REQUEST_ID)
                         && message.bandName().equals("대일밴드")
-                        && message.genre().equals(Genre.INDIE.getName())
-                        && message.region().equals(Region.SEOUL.getName())
+                        && message.genres().equals(Genre.INDIE.getName())
+                        && message.regions().equals(Region.SEOUL.getName())
         ));
     }
 

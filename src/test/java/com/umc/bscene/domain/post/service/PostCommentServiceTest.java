@@ -48,6 +48,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.util.HashSet;
 
 // 게시물 댓글 목록(내 댓글 분리·차단 필터·커서)/작성/수정/삭제 단위테스트.
 @ExtendWith(MockitoExtension.class)
@@ -91,7 +92,7 @@ class PostCommentServiceTest {
     }
 
     private Post post() {
-        Band band = Band.builder().id(BAND_ID).name("밴드").genre(Genre.HARD_ROCK).region(Region.SEOUL)
+        Band band = Band.builder().id(BAND_ID).name("밴드").genres(new HashSet<>(Set.of(Genre.HARD_ROCK))).regions(new HashSet<>(Set.of(Region.SEOUL)))
                 .profileImageUrl("밴드이미지").build();
         return Post.builder().id(POST_ID).band(band).type(PostType.TEXT).title("제목").description("설명").build();
     }

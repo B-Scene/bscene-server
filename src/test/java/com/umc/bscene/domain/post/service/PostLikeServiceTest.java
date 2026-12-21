@@ -30,6 +30,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.util.HashSet;
+import java.util.Set;
 
 // 게시물 좋아요 등록(409)/해제(멱등) 단위테스트.
 @ExtendWith(MockitoExtension.class)
@@ -54,7 +56,7 @@ class PostLikeServiceTest {
     }
 
     private Post post() {
-        Band band = Band.builder().id(BAND_ID).name("밴드").genre(Genre.HARD_ROCK).region(Region.SEOUL).build();
+        Band band = Band.builder().id(BAND_ID).name("밴드").genres(new HashSet<>(Set.of(Genre.HARD_ROCK))).regions(new HashSet<>(Set.of(Region.SEOUL))).build();
         return Post.builder().id(POST_ID).band(band).type(PostType.TEXT).title("제목").build();
     }
 
