@@ -23,6 +23,7 @@ import com.umc.bscene.domain.post.port.FollowPort;
 import com.umc.bscene.domain.post.port.NotifyPort;
 import com.umc.bscene.domain.post.repository.PostRepository;
 import com.umc.bscene.domain.post.response.code.PostErrorCode;
+import com.umc.bscene.global.util.CreationLog;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
@@ -83,6 +84,7 @@ public class PostService {
 
         // 검색 색인 동기화 (VIDEO 여부 판단은 리스너 몫 — 다른 타입이면 무시됨)
         eventPublisher.publishEvent(new PostChangedEvent(savedPost.getId()));
+        CreationLog.afterCommit(CreationLog.Target.POST, userId, savedPost.getId(), bandId);
 
         return PostCreateResponse.from(savedPost);
     }

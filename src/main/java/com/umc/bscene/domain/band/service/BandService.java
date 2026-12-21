@@ -45,6 +45,7 @@ import com.umc.bscene.domain.user.entity.User;
 import com.umc.bscene.domain.user.enums.UserStatus;
 import com.umc.bscene.domain.user.repository.UserRepository;
 import com.umc.bscene.global.response.CursorPage;
+import com.umc.bscene.global.util.CreationLog;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -126,6 +127,7 @@ public class BandService {
         // 검색 색인(BandChangedEvent)은 검수 수락 시점에 발행 — PENDING 밴드는 색인하지 않는다
         notifyCreateRequestedAfterCommit(ownerId, savedBand.getName(), savedBand.getId());
         sendVerifyMessageAfterCommit(creationRequest.getId());
+        CreationLog.afterCommit(CreationLog.Target.BAND, ownerId, savedBand.getId(), savedBand.getId());
 
         return BandResponse.from(savedBand);
     }

@@ -14,6 +14,7 @@ import com.umc.bscene.domain.session.enums.code.error.SessionErrorCode;
 import com.umc.bscene.domain.session.exception.SessionException;
 import com.umc.bscene.domain.session.repository.SessionRecruitmentRepository;
 import com.umc.bscene.domain.session.service.SessionRecruitmentCommandService;
+import com.umc.bscene.global.util.CreationLog;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,6 +62,7 @@ public class SessionRecruitmentCommandServiceImpl implements SessionRecruitmentC
                 .build();
 
         SessionRecruitment savedRecruitment = sessionRecruitmentRepository.save(recruitment);
+        CreationLog.afterCommit(CreationLog.Target.SESSION_RECRUITMENT, userId, savedRecruitment.getSessionRecruitmentId(), band.getId());
 
         return SessionRecruitmentCreateResponse.from(savedRecruitment);
     }
