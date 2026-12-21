@@ -57,6 +57,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
+import com.umc.bscene.global.security.oauth.kakao.KakaoUnlinkClient;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -106,6 +107,11 @@ class UserWithdrawalIntegrationTest {
         @Bean
         AppleCredentialService appleCredentialService() {
             return mock(AppleCredentialService.class);
+        }
+
+        @Bean
+        KakaoUnlinkClient kakaoUnlinkClient() {
+            return mock(KakaoUnlinkClient.class);
         }
 
         @Bean
@@ -220,6 +226,8 @@ class UserWithdrawalIntegrationTest {
         assertThat(withdrawn.getStatus()).isEqualTo(UserStatus.DELETED);
         assertThat(withdrawn.getName()).isEqualTo(User.WITHDRAWN_NAME);
         assertThat(withdrawn.getDeletedAt()).isNotNull();
+        assertThat(withdrawn.getBirthDate()).isNull();
+        assertThat(withdrawn.getGender()).isNull();
 
         assertThat(em.find(Band.class, handedOver.getId()).getOwner().getId()).isEqualTo(successor.getId());
 
