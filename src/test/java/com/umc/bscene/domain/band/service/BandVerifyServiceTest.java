@@ -269,6 +269,25 @@ class BandVerifyServiceTest {
     }
 
     @Test
+    void reject_밴드_사진이_있으면_삭제_후보로_넘긴다() {
+        Band band = Band.builder()
+                .id(BAND_ID)
+                .owner(User.builder().id(REQUESTER_ID).build())
+                .name("밴드" + BAND_ID)
+                .genres(new HashSet<>(Set.of(Genre.INDIE)))
+                .regions(new HashSet<>(Set.of(Region.SEOUL)))
+                .profileImageUrl("https://media.example.com/band_profile/a.jpg")
+                .status(BandStatus.PENDING)
+                .build();
+        when(bandCreationRequestRepository.findPendingById(REQUEST_ID)).thenReturn(Optional.of(request(band)));
+
+        service.reject(REQUEST_ID, "실존 확인 불가", PROCESSED_BY);
+
+        verify(eventPublisher).publishEvent(new com.umc.bscene.global.media.event.MediaReleasedEvent(
+                java.util.List.of("https://media.example.com/band_profile/a.jpg")));
+    }
+
+    @Test
     void reject_라이브_이력이_있는_밴드면_예외가_발생하고_삭제되지_않는다() {
         Band band = pendingBand(BAND_ID);
         when(bandCreationRequestRepository.findPendingById(REQUEST_ID)).thenReturn(Optional.of(request(band)));

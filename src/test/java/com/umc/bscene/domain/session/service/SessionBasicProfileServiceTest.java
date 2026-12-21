@@ -34,6 +34,9 @@ class SessionBasicProfileServiceTest {
 
     private static final Long USER_ID = 1L;
 
+    private final org.springframework.context.ApplicationEventPublisher eventPublisher =
+            org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class);
+
     @Mock
     private UserRepository userRepository;
     @Mock
@@ -51,7 +54,8 @@ class SessionBasicProfileServiceTest {
                 userRepository,
                 profileRepository,
                 localCredentialRepository,
-                oauthAccountRepository
+                oauthAccountRepository,
+                eventPublisher
         );
     }
 

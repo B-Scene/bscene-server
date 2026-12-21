@@ -1,5 +1,6 @@
 package com.umc.bscene.domain.band.service;
 
+import com.umc.bscene.global.media.event.MediaReleasedEvent;
 import com.umc.bscene.domain.band.dto.BandPushMessage;
 import com.umc.bscene.domain.band.dto.BandVerifyAcceptResult;
 import com.umc.bscene.domain.band.entity.Band;
@@ -180,6 +181,12 @@ public class BandVerifyService {
         // 검수를 통과했던 밴드는 자기 검수 이력이 FK로 남아 삭제가 막히므로 스냅샷(bandName)만 남기고 연결 해제
         bandCreationRequestRepository.detachBandReferences(bandId);
         bandRepository.delete(band);
+
+        // 밴드 사진은 삭제 후보로 (같은 트랜잭션이라 삭제가 롤백되면 함께 취소된다)
+        MediaReleasedEvent released = MediaReleasedEvent.of(band.getProfileImageUrl(), null);
+        if (!released.isEmpty()) {
+            eventPublisher.publishEvent(released);
+        }
     }
 
     // 일반 탈퇴 경로(BandService.deleteBandMemberAndOrphanProfile)와 같은 규칙:
