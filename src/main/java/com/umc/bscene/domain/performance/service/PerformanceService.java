@@ -1,5 +1,6 @@
 package com.umc.bscene.domain.performance.service;
 
+import com.umc.bscene.global.media.event.MediaReleasedEvent;
 import com.umc.bscene.domain.band.entity.Band;
 import com.umc.bscene.domain.band.enums.BandMemberStatus;
 import com.umc.bscene.domain.band.exception.BandException;
@@ -164,6 +165,7 @@ public class PerformanceService {
             validateNotPastDate(request.performanceDate());
         }
         validateTagCount(request.tags());
+        String posterBefore = performance.getPosterImageUrl();
 
         performance.update(
                 request.title(),
@@ -182,6 +184,11 @@ public class PerformanceService {
         if (request.tags() != null) {
             performance.clearTags();
             addTagList(performance, request.tags());
+        }
+
+        MediaReleasedEvent released = MediaReleasedEvent.of(posterBefore, performance.getPosterImageUrl());
+        if (!released.isEmpty()) {
+            eventPublisher.publishEvent(released);
         }
 
         // 검색 색인 동기화 (커밋 후 search 도메인 리스너가 비동기 처리)

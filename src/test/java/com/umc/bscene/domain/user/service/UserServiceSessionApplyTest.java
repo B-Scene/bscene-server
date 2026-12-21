@@ -106,7 +106,8 @@ class UserServiceSessionApplyTest {
                 performancePort,
                 bandPort,
                 authPort,
-                notifyPort
+                notifyPort,
+                org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class)
         );
         TxSyncSupport.begin();
     }

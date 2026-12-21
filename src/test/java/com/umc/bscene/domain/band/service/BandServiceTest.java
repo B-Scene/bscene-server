@@ -1,5 +1,7 @@
 package com.umc.bscene.domain.band.service;
 
+import com.umc.bscene.domain.search.event.BandChangedEvent;
+import com.umc.bscene.global.media.event.MediaReleasedEvent;
 import com.umc.bscene.domain.auth.enums.onboarding.Genre;
 import com.umc.bscene.domain.auth.enums.onboarding.Region;
 import com.umc.bscene.domain.band.dto.request.BandCreateRequest;
@@ -953,7 +955,9 @@ class BandServiceTest {
 
         assertNull(band.getProfileImageUrl());
         assertNull(response.profileImageUrl());
-        verify(eventPublisher).publishEvent(any(Object.class));
+        // 지운 이미지는 삭제 후보로 넘기고, 검색 색인 이벤트도 그대로 발행한다
+        verify(eventPublisher).publishEvent(new MediaReleasedEvent(List.of("https://example.com/old-image.jpg")));
+        verify(eventPublisher).publishEvent(any(BandChangedEvent.class));
     }
 
     @Test

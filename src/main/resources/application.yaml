@@ -176,6 +176,11 @@ object-storage:
   secret-key: ${OBJECT_STORAGE_SECRET_KEY:${AWS_SECRET_ACCESS_KEY:}}
   media-base-url: ${OBJECT_STORAGE_MEDIA_BASE_URL:https://${object-storage.bucket}.s3.${object-storage.region}.amazonaws.com}
 
+# 고아 파일 정리 (미사용 업로드·교체/삭제된 사진). 운영 DB 사본으로 로컬 서버를 띄울 때는 false로 끈다
+media:
+  cleanup:
+    enabled: ${MEDIA_CLEANUP_ENABLED:true}
+
 notification:
   fcm:
     enabled: ${FCM_ENABLED:false}

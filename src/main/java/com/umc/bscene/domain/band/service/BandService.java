@@ -1,5 +1,6 @@
 package com.umc.bscene.domain.band.service;
 
+import com.umc.bscene.global.media.event.MediaReleasedEvent;
 import com.umc.bscene.domain.band.dto.BandPushMessage;
 import com.umc.bscene.domain.band.dto.FollowerBlock;
 import com.umc.bscene.domain.band.dto.request.BandCreateRequest;
@@ -191,6 +192,7 @@ public class BandService {
             );
         }
 
+        String profileImageBefore = band.getProfileImageUrl();
         band.update(
                 request.name(),
                 request.genres(),
@@ -201,6 +203,10 @@ public class BandService {
 
         if (Boolean.TRUE.equals(request.deleteProfileImage())) {
             band.deleteProfileImage();
+        }
+        MediaReleasedEvent released = MediaReleasedEvent.of(profileImageBefore, band.getProfileImageUrl());
+        if (!released.isEmpty()) {
+            eventPublisher.publishEvent(released);
         }
 
         // 검수 중 정보가 바뀌면 Discord 검수 카드도 새 내용으로 갱신 - 운영진이 옛 카드를 보고 승인하는 것 방지
