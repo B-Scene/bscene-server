@@ -64,7 +64,7 @@ class SharedGenreMigrationTest {
                 .migrate();
 
         try (Connection connection = DriverManager.getConnection(URL, "sa", "")) {
-            // V63에서 Band.genre는 band_genres 컬렉션 테이블로 옮겨진다 (마이그레이션이 소문자 식별자를 따옴표로 생성)
+            // V60에서 Band.genre는 band_genres 컬렉션 테이블로 옮겨진다 (마이그레이션이 소문자 식별자를 따옴표로 생성)
             assertThat(bandGenres(connection))
                     .containsExactly("INDIE", "FOLK_ROCK", "ETC", "METAL");
             assertThat(genres(connection, "Performance", "id"))

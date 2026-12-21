@@ -76,10 +76,11 @@ public class PostDocument {
     private String description;
 
     // 필터용 : 밴드의 장르·지역을 따름 (비정규화, 밴드가 복수 선택이라 keyword 배열)
-    @Field(type = FieldType.Keyword)
+    // ES 필드명은 genre/region 유지 (SearchService 공통 필터·기존 매핑 호환)
+    @Field(name = "genre", type = FieldType.Keyword)
     private List<String> genres;
 
-    @Field(type = FieldType.Keyword)
+    @Field(name = "region", type = FieldType.Keyword)
     private List<String> regions;
 
     // 정렬(동점 시 최신순)·표시용

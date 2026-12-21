@@ -13,7 +13,7 @@ import java.sql.Statement;
  * 2) 기존 Band.genre / Band.region 값을 새 테이블로 백필
  * 3) Band.genre / Band.region 컬럼 제거 (엔티티가 더 이상 매핑하지 않는 NOT NULL 컬럼이라 남겨두면 INSERT 실패)
  */
-public class V63__band_multi_genre_region extends BaseJavaMigration {
+public class V60__band_multi_genre_region extends BaseJavaMigration {
 
     @Override
     public void migrate(Context context) throws Exception {

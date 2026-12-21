@@ -59,10 +59,12 @@ public class BandDocument {
     private String description;
 
     // 필터용 (밴드는 장르·지역 복수 — keyword 배열로 색인)
-    @Field(type = FieldType.Keyword)
+    // ES 필드명은 genre/region을 유지: SearchService 필터가 세 인덱스 공통으로 genre/region term을 쓰고,
+    // keyword 필드는 배열을 그대로 받으므로 기존 매핑·문서(단일 값)와도 호환된다
+    @Field(name = "genre", type = FieldType.Keyword)
     private List<String> genres;
 
-    @Field(type = FieldType.Keyword)
+    @Field(name = "region", type = FieldType.Keyword)
     private List<String> regions;
 
     // 정렬(동점 시 최신 등록순)용
