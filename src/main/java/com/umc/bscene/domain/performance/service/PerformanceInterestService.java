@@ -9,6 +9,7 @@ import com.umc.bscene.domain.performance.repository.PerformanceInterestRepositor
 import com.umc.bscene.domain.performance.repository.PerformanceRepository;
 import com.umc.bscene.domain.performance.response.code.PerformanceErrorCode;
 import com.umc.bscene.domain.user.repository.UserRepository;
+import com.umc.bscene.global.util.SuccessEventLog;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -44,6 +45,9 @@ public class PerformanceInterestService {
             throw new PerformanceException(PerformanceErrorCode.ALREADY_INTEREST_SET);
         }
 
+        // 관심 등록 성공 이벤트 (커밋 이후 기록). 해제 후 다시 등록해도 등록할 때마다 남긴다
+        SuccessEventLog.concertInterestAdded(userId, performanceId, SuccessEventLog.InterestSource.DIRECT);
+
         return PerformanceInterestResponse.of(performanceId, true);
     }
 
@@ -59,6 +63,9 @@ public class PerformanceInterestService {
                 .performance(performance)
                 .user(userRepository.getReferenceById(userId))
                 .build());
+
+        // 알림 설정에 딸려 새로 등록된 경우만 남긴다. 직접 누른 등록과 섞이지 않도록 경로를 구분한다
+        SuccessEventLog.concertInterestAdded(userId, performance.getId(), SuccessEventLog.InterestSource.ALARM);
     }
 
     // 사용자가 공연 관심 등록을 해제

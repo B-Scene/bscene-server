@@ -14,6 +14,8 @@ import com.umc.bscene.domain.performance.repository.PerformanceRepository;
 import com.umc.bscene.domain.performance.response.code.PerformanceErrorCode;
 import com.umc.bscene.domain.user.entity.User;
 import com.umc.bscene.domain.user.repository.UserRepository;
+import com.umc.bscene.global.util.SuccessEventLog;
+import com.umc.bscene.support.LogCapture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -24,6 +26,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -174,6 +177,69 @@ class PerformanceInterestServiceTest {
         service.ensureInterest(USER_ID, performance(PerformanceStatus.ACTIVE));
 
         verify(performanceInterestRepository).save(any(PerformanceInterest.class));
+    }
+
+    // ---------- 관심 등록 성공 이벤트 ----------
+
+    @Test
+    void setInterest_성공하면_직접_등록_이벤트를_남긴다() {
+        when(performanceRepository.findById(PERFORMANCE_ID))
+                .thenReturn(Optional.of(performance(PerformanceStatus.ACTIVE)));
+        when(performanceInterestRepository.existsByPerformance_IdAndUser_Id(PERFORMANCE_ID, USER_ID))
+                .thenReturn(false);
+        when(userRepository.getReferenceById(USER_ID)).thenReturn(user());
+
+        try (LogCapture logs = LogCapture.of(SuccessEventLog.class)) {
+            service.setInterest(USER_ID, PERFORMANCE_ID);
+
+            assertEquals(List.of("[EVENT] name=concert_interest_added userId=1 performanceId=100 source=DIRECT"),
+                    logs.messages());
+        }
+    }
+
+    @Test
+    void setInterest_이미_등록했거나_동시_요청으로_실패하면_이벤트를_남기지_않는다() {
+        when(performanceRepository.findById(PERFORMANCE_ID))
+                .thenReturn(Optional.of(performance(PerformanceStatus.ACTIVE)));
+        // 첫 호출은 이미 등록된 상태, 두 번째 호출은 중복 체크를 통과한 뒤 unique 위반
+        when(performanceInterestRepository.existsByPerformance_IdAndUser_Id(PERFORMANCE_ID, USER_ID))
+                .thenReturn(true, false);
+        when(userRepository.getReferenceById(USER_ID)).thenReturn(user());
+        when(performanceInterestRepository.save(any(PerformanceInterest.class)))
+                .thenThrow(new DataIntegrityViolationException("Duplicate entry"));
+
+        try (LogCapture logs = LogCapture.of(SuccessEventLog.class)) {
+            assertThrows(PerformanceException.class, () -> service.setInterest(USER_ID, PERFORMANCE_ID));
+            assertThrows(PerformanceException.class, () -> service.setInterest(USER_ID, PERFORMANCE_ID));
+
+            assertTrue(logs.messages().isEmpty());
+        }
+    }
+
+    @Test
+    void ensureInterest_새로_등록하면_알림_경로_이벤트를_남긴다() {
+        when(performanceInterestRepository.existsByPerformance_IdAndUser_Id(PERFORMANCE_ID, USER_ID))
+                .thenReturn(false);
+        when(userRepository.getReferenceById(USER_ID)).thenReturn(user());
+
+        try (LogCapture logs = LogCapture.of(SuccessEventLog.class)) {
+            service.ensureInterest(USER_ID, performance(PerformanceStatus.ACTIVE));
+
+            assertEquals(List.of("[EVENT] name=concert_interest_added userId=1 performanceId=100 source=ALARM"),
+                    logs.messages());
+        }
+    }
+
+    @Test
+    void ensureInterest_이미_등록돼_있으면_이벤트를_남기지_않는다() {
+        when(performanceInterestRepository.existsByPerformance_IdAndUser_Id(PERFORMANCE_ID, USER_ID))
+                .thenReturn(true);
+
+        try (LogCapture logs = LogCapture.of(SuccessEventLog.class)) {
+            service.ensureInterest(USER_ID, performance(PerformanceStatus.ACTIVE));
+
+            assertTrue(logs.messages().isEmpty());
+        }
     }
 
     // ---------- unsetInterest ----------
