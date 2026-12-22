@@ -20,6 +20,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import org.springframework.http.ResponseEntity;
 
+import java.util.List;
+
 public interface ExploreSearchApi {
 
     @Operation(tags = "팬모드_탐색", summary = "탐색 통합 검색",
@@ -184,8 +186,8 @@ public interface ExploreSearchApi {
             @Parameter(description = "필수 검색어", example = "블루문") String keyword,
             @Parameter(description = "검색 대상. 기본값은 ALL입니다.") SearchType type,
             @Parameter(description = "정렬 기준. 기본값은 ACCURACY입니다.") SearchSortType sort,
-            @Parameter(description = "장르 코드", example = "INDIE") Genre genre,
-            @Parameter(description = "지역 코드", example = "SEOUL") Region region,
+            @Parameter(description = "장르 코드. 여러 개를 보내면 그중 하나라도 해당하는 결과를 반환합니다. (genre=INDIE&genre=HARD_ROCK)") List<Genre> genres,
+            @Parameter(description = "지역 코드. 여러 개를 보내면 그중 하나라도 해당하는 결과를 반환합니다. (region=SEOUL&region=BUSAN)") List<Region> regions,
             @Parameter(description = "더미 밴드와 관련 콘텐츠 포함 여부. 기본값은 true입니다.") boolean withDummy,
             @Parameter(description = "이전 응답의 nextCursor. 첫 페이지는 생략합니다.") String cursor,
             @Parameter(description = "페이지 크기. 기본값은 10이며 1~30 범위로 제한됩니다.") int size

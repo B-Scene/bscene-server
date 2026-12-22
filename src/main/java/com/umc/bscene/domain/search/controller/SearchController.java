@@ -21,6 +21,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+
 @RestController
 @RequiredArgsConstructor
 public class SearchController implements ExploreSearchApi {
@@ -28,7 +30,7 @@ public class SearchController implements ExploreSearchApi {
     private final SearchService searchService;
     private final RecentSearchService recentSearchService;
 
-    // 탐색 통합검색 API (검색어 필수, 콘텐츠/정렬/장르/지역 필터 선택, 단일 타입은 커서 기반 무한스크롤)
+    // 탐색 통합검색 API (검색어 필수, 콘텐츠/정렬/장르/지역 필터 선택 — 장르·지역은 복수 선택, 단일 타입은 커서 기반 무한스크롤)
     // withDummy=false면 더미 밴드(와 그 공연·게시물)를 결과에서 제외, 생략·true면 전체 (기존 호환)
     @GetMapping("/explore/search")
     public ResponseEntity<SuccessResponse<ExploreSearchResponse>> search(
@@ -36,14 +38,15 @@ public class SearchController implements ExploreSearchApi {
             @RequestParam String keyword,
             @RequestParam(defaultValue = "ALL") SearchType type,
             @RequestParam(defaultValue = "ACCURACY") SearchSortType sort,
-            @RequestParam(required = false) Genre genre,
-            @RequestParam(required = false) Region region,
+            // 장르·지역은 복수 선택 (?genre=INDIE&genre=ROCK 또는 ?genre=INDIE,ROCK). 하나만 보내는 기존 요청도 그대로 동작한다
+            @RequestParam(name = "genre", required = false) List<Genre> genres,
+            @RequestParam(name = "region", required = false) List<Region> regions,
             @RequestParam(defaultValue = "true") boolean withDummy,
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "10") int size
     ) {
         ExploreSearchResponse response = searchService.search(
-                authMember.getUser().getId(), keyword, type, sort, genre, region, withDummy, cursor, size);
+                authMember.getUser().getId(), keyword, type, sort, genres, regions, withDummy, cursor, size);
         SuccessResponse<ExploreSearchResponse> successResponse = SuccessResponse.of(
                 response,
                 SearchSuccessCode.SEARCH_SUCCESS
