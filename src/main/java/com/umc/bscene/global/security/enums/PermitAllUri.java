@@ -24,6 +24,11 @@ public enum PermitAllUri {
     OAUTH_MOBILE_APPLE("/auth/oauth/mobile/apple"),
     OAUTH_MOBILE_APPLE_CHALLENGE("/auth/oauth/mobile/apple/challenge"),
 
+    // 유니버설 링크(iOS)·앱 링크(Android) 인증 파일과 공유 링크. OS·브라우저가 로그인 없이 요청한다
+    APP_LINK_IOS("/.well-known/apple-app-site-association"),
+    APP_LINK_ANDROID("/.well-known/assetlinks.json"),
+    SHARE_PERFORMANCE("/share/performances/*"),
+
     GENRES("/genres"),
     REGIONS("/regions"),
     CHAT_WEBSOCKET("/ws/chat"),

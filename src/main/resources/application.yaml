@@ -167,6 +167,19 @@ oauth:
       login-per-minute: 30                           # /mobile/kakao, /apple 합산
       challenge-per-minute: 10                       # /mobile/apple/challenge
 
+# 공유 링크를 앱으로 여는 유니버설 링크(iOS)·앱 링크(Android) 설정
+# 비어 있으면 인증 파일은 빈 목록을, 공유 링크는 안내 문구를 응답한다. 값은 GitHub Secret ENV_FILE 로 주입
+app-link:
+  ios:
+    team-id: ${APPLE_TEAM_ID:}                       # Apple 로그인과 같은 값
+    bundle-id: ${APPLE_BUNDLE_ID:}                   # Apple 로그인과 같은 값
+    store-url: ${IOS_STORE_URL:}                     # App Store 주소 (앱 미설치 iOS 기기를 보낼 곳)
+  android:
+    package-name: ${ANDROID_PACKAGE_NAME:}           # Android 앱 패키지명
+    # 앱 서명 키의 SHA-256 지문. 여러 개면 쉼표로 구분 (릴리스 키, Play 앱 서명 키)
+    sha256-cert-fingerprints: ${ANDROID_SHA256_CERT_FINGERPRINTS:}
+    store-url: ${ANDROID_STORE_URL:}                 # Play Store 주소 (앱 미설치 Android 기기를 보낼 곳)
+
 object-storage:
   endpoint: ${OBJECT_STORAGE_ENDPOINT:}
   bucket: ${OBJECT_STORAGE_BUCKET:${AWS_S3_BUCKET:}}
