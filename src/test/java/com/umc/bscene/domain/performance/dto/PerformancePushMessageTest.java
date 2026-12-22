@@ -20,7 +20,8 @@ class PerformancePushMessageTest {
                 PerformancePushMessage.reminder(
                         "테스트 밴드",
                         "공연 제목",
-                        PERFORMANCE_ID
+                        PERFORMANCE_ID,
+                        3
                 );
         PerformancePushMessage updated =
                 PerformancePushMessage.updated(
@@ -38,5 +39,14 @@ class PerformancePushMessageTest {
         assertThat(created.referenceId()).isEqualTo(PERFORMANCE_ID);
         assertThat(reminder.referenceId()).isEqualTo(PERFORMANCE_ID);
         assertThat(updated.referenceId()).isEqualTo(PERFORMANCE_ID);
+    }
+
+    @Test
+    void 사전_알림_문구는_며칠_전인지를_담는다() {
+        PerformancePushMessage reminder =
+                PerformancePushMessage.reminder("테스트 밴드", "공연 제목", PERFORMANCE_ID, 3);
+
+        assertThat(reminder.title()).isEqualTo("공연 3일 전이에요");
+        assertThat(reminder.body()).isEqualTo("테스트 밴드의 '공연 제목' 공연이 3일 뒤에 열려요.");
     }
 }

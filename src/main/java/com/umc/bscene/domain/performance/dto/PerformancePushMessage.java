@@ -29,17 +29,18 @@ public record PerformancePushMessage(
         );
     }
 
-    // 공연 시작 1시간 전 알림
+    // 공연 사전 알림 (공연 daysBefore 일 전에 발송)
     public static PerformancePushMessage reminder(
             String bandName,
             String performanceTitle,
-            Long performanceId
+            Long performanceId,
+            int daysBefore
     ) {
         return new PerformancePushMessage(
                 NotificationType.PERFORMANCE,
                 NotificationSettingType.FAN_PERFORMANCE_REMINDER,
-                "공연 시작 1시간 전이에요",
-                bandName + "의 '" + performanceTitle + "' 공연이 곧 시작돼요.",
+                "공연 " + daysBefore + "일 전이에요",
+                bandName + "의 '" + performanceTitle + "' 공연이 " + daysBefore + "일 뒤에 열려요.",
                 "/fan/home/concerts/" + performanceId,
                 performanceId
         );

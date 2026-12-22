@@ -49,7 +49,7 @@ public class PerformanceConfig {
         return new SearchAdapter(performanceRepository, performanceInterestRepository);
     }
 
-    // 공연 시작 1시간 전 알림 발송 스케줄러
+    // 공연 사전 알림(공연 3일 전) 발송 스케줄러
     @Bean
     public PerformanceReminderScheduler performanceReminderScheduler(
             PerformanceReminderService performanceReminderService
