@@ -129,7 +129,9 @@ services:
       && exec nginx -g 'daemon off;'"
 
   mediamtx:
-    image: bluenviron/mediamtx:1.19.2-ffmpeg  # runOnRecordSegmentComplete 훅 실행에 쉘 필요 (기본 이미지는 scratch 기반)
+    # -ffmpeg는 alpine 기반 변형(쉘·ffmpeg 포함). 현재 mediamtx.yml은 runOn* 훅을 쓰지 않아 기능상 필수는 아님
+    # (녹화 업로드는 방송자 저장 요청 시 spring이 수행). 기본(scratch) 이미지로 바꾸려면 TZ가 녹화 파일명 시각에 적용되는지 먼저 확인
+    image: bluenviron/mediamtx:1.19.2-ffmpeg
     container_name: mediamtx
     restart: always
     environment:

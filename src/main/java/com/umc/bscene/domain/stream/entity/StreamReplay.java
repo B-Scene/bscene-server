@@ -24,7 +24,7 @@ public class StreamReplay extends BaseEntity {
     @JoinColumn(name = "audio_stream_id", nullable = false)
     private AudioStream audioStream;
 
-    // unique 제약으로 동일 파일에 대한 훅/스위퍼의 동시·중복 저장이 충돌하여 중복 행이 생기지 않도록 보장(경합 안전)
+    // unique 제약으로 동일 파일에 대한 저장 요청 업로드/스위퍼의 동시·중복 저장이 충돌하여 중복 행이 생기지 않도록 보장(경합 안전)
     @Column(nullable = false)
     private String s3Key;
 

@@ -13,8 +13,11 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 /*
- * 훅이 아예 실행되지 않았거나(mediamtx 크래시/OOM), 훅은 왔지만 실패했거나(spring 다운),
- * 업로드가 중간에 끊긴 녹화본을 주기적으로 다시 훑어 S3로 올려 최종적으로 정합성을 보장하는 스위퍼.
+ * 방송자가 다시보기 저장을 요청한(pending) 라이브의 녹화본 중, 저장 요청 시점에 올리지 못한 파일을
+ * 주기적으로 다시 훑어 S3로 올려 최종적으로 정합성을 보장하는 스위퍼.
+ * 대상: 업로드 실패(S3·네트워크·Redis/DB 장애), 서버 재기동으로 중단된 업로드,
+ * 저장 요청 후 대기 시한 안에 기록이 끝나지 않은 파일(RecordingUploadService.uploadAsync).
+ * 녹화 업로드는 저장 요청(opt-in)과 이 스위퍼로만 일어나며, MediaMTX 녹화 완료 훅은 쓰지 않는다.
  */
 @Slf4j
 @Component
@@ -36,7 +39,7 @@ public class RecordingUploadSweeper {
 
     /*
      * 기본 10분 간격으로 /recordings를 훑어 안정화된 .mp4를 재업로드 시도.
-     * uploadResumable 내부의 파일 단위 Redis 락이 훅과의 중복 처리를 막아줌.
+     * uploadResumable 내부의 파일 단위 Redis 락이 저장 요청 업로드와의 중복 처리를 막아줌.
      */
     @Scheduled(fixedDelayString = "${recording.sweep.interval-ms:600000}")
     public void sweep() {
