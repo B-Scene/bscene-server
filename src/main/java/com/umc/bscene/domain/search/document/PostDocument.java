@@ -3,6 +3,8 @@ package com.umc.bscene.domain.search.document;
 import com.umc.bscene.domain.band.entity.Band;
 import com.umc.bscene.domain.post.entity.Post;
 import com.umc.bscene.domain.post.entity.PostTag;
+import com.umc.bscene.domain.post.enums.PostType;
+import com.umc.bscene.domain.search.dto.index.PostIndexSource;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -103,36 +105,60 @@ public class PostDocument {
     @Field(type = FieldType.Long)
     private Long bandId;
 
+    // 단건·연쇄 색인용 (엔티티) : 전체 재색인과 같은 매핑 규칙을 쓰도록 색인 원천으로 바꿔 위임
     // band는 반드시 fetch join으로 함께 조회된 상태여야 한다 (LAZY 프록시 추가 쿼리 방지)
     public static PostDocument from(Post post, long bandFollowerCount) {
         Band band = post.getBand();
+        return from(new PostIndexSource(
+                post.getId(),
+                post.getType(),
+                post.getTitle(),
+                post.getDescription(),
+                post.getThumbnailUrl(),
+                post.getCreatedAt(),
+                band.getId(),
+                band.getName(),
+                band.getGenres(),
+                band.getRegions(),
+                band.getProfileImageUrl(),
+                post.getTagList().stream().map(PostTag::getTagName).toList(),
+                firstPhotoUrl(post)
+        ), bandFollowerCount);
+    }
+
+    // 전체 재색인용 (DTO projection + 청크 IN 조회로 채운 태그·첫 이미지)
+    public static PostDocument from(PostIndexSource source, long bandFollowerCount) {
         return PostDocument.builder()
-                .id(post.getId())
-                .docId(post.getId())
+                .id(source.id())
+                .docId(source.id())
                 .popularity(bandFollowerCount)
-                .postType(post.getType().name())
-                .title(post.getTitle())
-                .bandName(band.getName())
-                .tags(post.getTagList().stream().map(PostTag::getTagName).toList())
-                .description(post.getDescription())
-                .genres(band.getGenres().stream().map(Enum::name).toList())
-                .regions(band.getRegions().stream().map(Enum::name).toList())
-                .uploadedAt(post.getCreatedAt())
-                .thumbnailUrl(resolveThumbnailUrl(post))
-                .bandProfileImageUrl(band.getProfileImageUrl())
-                .bandId(band.getId())
+                .postType(source.type().name())
+                .title(source.title())
+                .bandName(source.bandName())
+                .tags(source.tags())
+                .description(source.description())
+                .genres(source.bandGenres().stream().map(Enum::name).toList())
+                .regions(source.bandRegions().stream().map(Enum::name).toList())
+                .uploadedAt(source.createdAt())
+                .thumbnailUrl(resolveThumbnailUrl(source))
+                .bandProfileImageUrl(source.bandProfileImageUrl())
+                .bandId(source.bandId())
                 .build();
     }
 
-    // 미리보기 이미지 규칙은 팬홈 카드와 동일.
-    // PHOTO의 mediaList는 fetch join 불가(tagList와 List 2개 동시 fetch join 제약)라 LAZY 로딩 쿼리 1개를 유발
-    // — 색인은 배치·비동기 경로에서만 실행되므로 수용
-    private static String resolveThumbnailUrl(Post post) {
-        return switch (post.getType()) {
-            case VIDEO -> post.getThumbnailUrl();
-            case PHOTO -> post.getMediaList().isEmpty() ? null
-                    : post.getMediaList().getFirst().getMediaUrl();
+    // 미리보기 이미지 규칙은 팬홈 카드와 동일
+    private static String resolveThumbnailUrl(PostIndexSource source) {
+        return switch (source.type()) {
+            case VIDEO -> source.thumbnailUrl();
+            case PHOTO -> source.firstMediaUrl();
             case TEXT -> null;
         };
+    }
+
+    // PHOTO의 mediaList는 fetch join 불가(tagList와 List 2개 동시 fetch join 제약)라 LAZY 로딩 쿼리 1개를 유발
+    // — 단건·연쇄 색인은 비동기 경로에서만 실행되므로 수용 (PHOTO가 아니면 mediaList를 건드리지 않는다)
+    private static String firstPhotoUrl(Post post) {
+        if (post.getType() != PostType.PHOTO || post.getMediaList().isEmpty()) return null;
+        return post.getMediaList().getFirst().getMediaUrl();
     }
 }
