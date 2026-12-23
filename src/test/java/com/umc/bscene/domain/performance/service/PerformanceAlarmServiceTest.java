@@ -40,6 +40,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.util.HashSet;
+import java.util.Set;
 
 // 공연 알림 설정/해제 + 참여 확인(대기 목록/완료/불참) 단위테스트.
 @ExtendWith(MockitoExtension.class)
@@ -72,7 +74,7 @@ class PerformanceAlarmServiceTest {
     }
 
     private Band band() {
-        return Band.builder().id(BAND_ID).name("밴드").genre(Genre.HARD_ROCK).region(Region.SEOUL).build();
+        return Band.builder().id(BAND_ID).name("밴드").genres(new HashSet<>(Set.of(Genre.HARD_ROCK))).regions(new HashSet<>(Set.of(Region.SEOUL))).build();
     }
 
     // 시작 일시와 상태를 지정한 공연 픽스처 (알림/참여 분기가 전부 시작 일시·상태에 걸려 있음)

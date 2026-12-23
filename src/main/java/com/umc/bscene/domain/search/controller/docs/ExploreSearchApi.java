@@ -42,8 +42,8 @@ public interface ExploreSearchApi {
                                             {
                                               "bandId": 3,
                                               "name": "블루문",
-                                              "genre": "HARD_ROCK",
-                                              "region": "SEOUL",
+                                              "genres": ["HARD_ROCK"],
+                                              "regions": ["SEOUL"],
                                               "description": "홍대에서 활동하는 4인조 록밴드입니다.",
                                               "profileImageUrl": "https://cdn.bscene.com/bands/3/profile.jpg",
                                               "isFollowing": true
@@ -141,8 +141,8 @@ public interface ExploreSearchApi {
                                             {
                                               "bandId": 3,
                                               "name": "블루문",
-                                              "genre": "HARD_ROCK",
-                                              "region": "SEOUL",
+                                              "genres": ["HARD_ROCK"],
+                                              "regions": ["SEOUL"],
                                               "description": "홍대에서 활동하는 4인조 록밴드입니다.",
                                               "profileImageUrl": "https://cdn.bscene.com/bands/3/profile.jpg",
                                               "isFollowing": true
@@ -150,8 +150,8 @@ public interface ExploreSearchApi {
                                             {
                                               "bandId": 8,
                                               "name": "블루문라이징",
-                                              "genre": "INDIE",
-                                              "region": "BUSAN",
+                                              "genres": ["INDIE"],
+                                              "regions": ["BUSAN"],
                                               "description": "부산 기반 인디팝 밴드",
                                               "profileImageUrl": "https://cdn.bscene.com/bands/8/profile.jpg",
                                               "isFollowing": false

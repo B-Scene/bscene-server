@@ -43,6 +43,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * band 도메인이 user 도메인에 제공하는 포트 어댑터(BandPort 구현) 단위 테스트.
@@ -89,8 +91,8 @@ class UserAdapterTest {
                 .id(id)
                 .owner(StreamFixtures.bandUser(999L))
                 .name(name)
-                .genre(Genre.INDIE)
-                .region(Region.SEOUL)
+                .genres(new HashSet<>(Set.of(Genre.INDIE)))
+                .regions(new HashSet<>(Set.of(Region.SEOUL)))
                 .profileImageUrl(profileImageUrl)
                 .description("description-" + id)
                 .build();
@@ -442,18 +444,34 @@ class UserAdapterTest {
     class GetAssociatedBandProfiles {
 
         @Test
-        @DisplayName("ACCEPTED 조건으로 1회 조회한 결과를 순서 그대로 위임 반환한다")
-        void delegatesToRepository() {
-            MyBandProfile first = new MyBandProfile(1L, 11L, "https://cdn.test/a.jpg", "밴드A",
-                    Genre.INDIE, Region.SEOUL, true);
-            MyBandProfile second = new MyBandProfile(2L, 12L, null, "밴드B",
-                    Genre.JAZZ, Region.BUSAN, false);
-            when(bandMemberRepository.getMyBandProfiles(USER_ID, BandMemberStatus.ACCEPTED))
+        @DisplayName("ACCEPTED 멤버십을 1회 조회해 순서 그대로 장르·지역 한글명 목록과 함께 매핑한다")
+        void mapsMembershipsInOrder() {
+            Band bandA = Band.builder().id(1L).name("밴드A").profileImageUrl("https://cdn.test/a.jpg")
+                    .genres(new HashSet<>(Set.of(Genre.HARD_ROCK, Genre.METAL)))
+                    .regions(new HashSet<>(Set.of(Region.GYEONGGI, Region.SEOUL)))
+                    .build();
+            Band bandB = Band.builder().id(2L).name("밴드B")
+                    .genres(new HashSet<>(Set.of(Genre.JAZZ)))
+                    .regions(new HashSet<>(Set.of(Region.BUSAN)))
+                    .build();
+            BandMember first = BandMember.builder().id(100L).band(bandA)
+                    .bandMemberProfile(BandMemberProfile.builder().id(11L).nickname("A").part(Part.GUITAR).active(true).build())
+                    .build();
+            BandMember second = BandMember.builder().id(101L).band(bandB)
+                    .bandMemberProfile(BandMemberProfile.builder().id(12L).nickname("B").part(Part.DRUM).active(false).build())
+                    .build();
+            when(bandMemberRepository.findMyBandMemberships(USER_ID, BandMemberStatus.ACCEPTED))
                     .thenReturn(List.of(first, second));
 
-            assertThat(adapter.getAssociatedBandProfiles(USER_ID)).containsExactly(first, second);
+            assertThat(adapter.getAssociatedBandProfiles(USER_ID)).containsExactly(
+                    // enum 선언 순서로 정렬: METAL → HARD_ROCK, SEOUL → GYEONGGI
+                    new MyBandProfile(1L, 11L, "https://cdn.test/a.jpg", "밴드A",
+                            List.of("메탈", "하드록"), List.of("서울", "경기"), true),
+                    new MyBandProfile(2L, 12L, null, "밴드B",
+                            List.of("재즈"), List.of("부산"), false)
+            );
 
-            verify(bandMemberRepository, times(1)).getMyBandProfiles(USER_ID, BandMemberStatus.ACCEPTED);
+            verify(bandMemberRepository, times(1)).findMyBandMemberships(USER_ID, BandMemberStatus.ACCEPTED);
             verifyNoInteractions(bandMemberProfileRepository, bandRepository, followPort, sessionPort, performancePort);
         }
     }

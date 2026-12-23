@@ -75,6 +75,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import java.util.HashSet;
+import java.util.Set;
 
 @SpringBootTest(properties = "swagger.admin.token=test-swagger-credential")
 @ActiveProfiles("qa")
@@ -252,7 +254,8 @@ class SwaggerOpenApiTest {
         assertThat(result.path("oneOf").size()).isEqualTo(2);
         paths.path("/users/me/follows").at("/get/responses/200/content/application~1json/examples")
                 .elements().forEachRemaining(example -> example.at("/value/result/items").forEach(item ->
-                        assertThat(Genre.valueOf(item.path("genre").asText())).isNotNull()));
+                        item.path("genres").forEach(genre ->
+                                assertThat(Genre.valueOf(genre.asText())).isNotNull())));
     }
 
     @Test
@@ -1064,18 +1067,32 @@ class SwaggerOpenApiTest {
 
     @Test
     void notificationExamplesMatchActualTokenSettingsAndReadResponses() throws Exception {
-        JsonNode paths = swaggerDocument().path("paths");
+        JsonNode document = swaggerDocument();
+        JsonNode paths = document.path("paths");
         User user = users.save(User.builder().name("알림테스트").role(UserRole.USER)
                 .birthDate(LocalDate.of(2000, 1, 1)).gender(Gender.FEMALE).build());
         String token = "Bearer " + jwtUtil.createAccessToken(new AuthMember(user));
         String tokens = "/notifications/tokens";
-        compareResponse(paths, tokens, "post",
-                mvc.perform(post(tokens).header(AUTHORIZATION, token).contentType(APPLICATION_JSON)
-                                .content(requestExample(paths, tokens).toString())).andExpect(status().isOk()));
-        compareResponse(paths, tokens, "delete",
-                mvc.perform(delete(tokens).header(AUTHORIZATION, token).contentType(APPLICATION_JSON)
-                                .content(mediaExample(paths.path(tokens).at("/delete/requestBody/content/application~1json")).toString()))
-                        .andExpect(status().isOk()));
+        JsonNode tokenRequest = paths.path(tokens).at("/post/requestBody/content/application~1json");
+        JsonNode platformSchema = resolve(document,
+                resolve(document, tokenRequest.path("schema")).at("/properties/platform"));
+        assertThat(platformSchema.path("enum")).extracting(JsonNode::asText)
+                .containsExactlyInAnyOrder("WEB", "ANDROID", "IOS");
+        JsonNode tokenExamples = tokenRequest.path("examples");
+        assertThat(tokenExamples.fieldNames()).toIterable().containsExactlyInAnyOrder("WEB", "ANDROID", "IOS");
+        for (String platform : List.of("WEB", "ANDROID", "IOS")) {
+            JsonNode example = tokenExamples.path(platform).path("value");
+            assertThat(example.path("platform").asText()).isEqualTo(platform);
+            compareResponse(paths, tokens, "post",
+                    mvc.perform(post(tokens).header(AUTHORIZATION, token).contentType(APPLICATION_JSON)
+                                    .content(example.toString())).andExpect(status().isOk()));
+            ObjectNode deleteExample = mediaExample(paths.path(tokens)
+                    .at("/delete/requestBody/content/application~1json")).deepCopy();
+            deleteExample.put("token", example.path("token").asText());
+            compareResponse(paths, tokens, "delete",
+                    mvc.perform(delete(tokens).header(AUTHORIZATION, token).contentType(APPLICATION_JSON)
+                                    .content(deleteExample.toString())).andExpect(status().isOk()));
+        }
         String testPush = "/notifications/test";
         compareResponse(paths, testPush, "post",
                 mvc.perform(post(testPush).header(AUTHORIZATION, token).contentType(APPLICATION_JSON)
@@ -1183,8 +1200,8 @@ class SwaggerOpenApiTest {
     private Band createAcceptedBand() {
         User owner = users.save(User.builder().name("테스트")
                 .birthDate(LocalDate.of(2000, 1, 1)).gender(Gender.FEMALE).build());
-        Band band = bands.save(Band.builder().owner(owner).name("APPLE").genre(Genre.INDIE)
-                .region(Region.SEOUL).status(BandStatus.ACCEPTED).build());
+        Band band = bands.save(Band.builder().owner(owner).name("APPLE").genres(new HashSet<>(Set.of(Genre.INDIE)))
+                .regions(new HashSet<>(Set.of(Region.SEOUL))).status(BandStatus.ACCEPTED).build());
         bandMembers.save(BandMember.builder().band(band).user(owner).status(BandMemberStatus.ACCEPTED).build());
         return band;
     }

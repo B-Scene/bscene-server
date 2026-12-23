@@ -30,6 +30,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.util.HashSet;
+import java.util.Set;
 
 // 게시물 좋아요 등록(409)/해제(멱등) 단위테스트.
 @ExtendWith(MockitoExtension.class)
@@ -54,7 +56,7 @@ class PostLikeServiceTest {
     }
 
     private Post post() {
-        Band band = Band.builder().id(BAND_ID).name("밴드").genre(Genre.HARD_ROCK).region(Region.SEOUL).build();
+        Band band = Band.builder().id(BAND_ID).name("밴드").genres(new HashSet<>(Set.of(Genre.HARD_ROCK))).regions(new HashSet<>(Set.of(Region.SEOUL))).build();
         return Post.builder().id(POST_ID).band(band).type(PostType.TEXT).title("제목").build();
     }
 
@@ -62,7 +64,7 @@ class PostLikeServiceTest {
 
     @Test
     void setLike_게시물이_없으면_예외() {
-        when(postRepository.findById(POST_ID)).thenReturn(Optional.empty());
+        when(postRepository.findByIdForUpdate(POST_ID)).thenReturn(Optional.empty());
 
         PostException exception =
                 assertThrows(PostException.class, () -> service.setLike(USER_ID, POST_ID));
@@ -72,7 +74,7 @@ class PostLikeServiceTest {
 
     @Test
     void setLike_이미_좋아요한_게시물이면_예외() {
-        when(postRepository.findById(POST_ID)).thenReturn(Optional.of(post()));
+        when(postRepository.findByIdForUpdate(POST_ID)).thenReturn(Optional.of(post()));
         when(postLikeRepository.existsByPost_IdAndUser_Id(POST_ID, USER_ID)).thenReturn(true);
 
         PostException exception =
@@ -84,7 +86,7 @@ class PostLikeServiceTest {
 
     @Test
     void setLike_동시_요청으로_unique_위반이_나면_409로_변환한다() {
-        when(postRepository.findById(POST_ID)).thenReturn(Optional.of(post()));
+        when(postRepository.findByIdForUpdate(POST_ID)).thenReturn(Optional.of(post()));
         when(postLikeRepository.existsByPost_IdAndUser_Id(POST_ID, USER_ID)).thenReturn(false);
         when(userRepository.getReferenceById(USER_ID)).thenReturn(User.builder().id(USER_ID).build());
         when(postLikeRepository.save(any(PostLike.class)))
@@ -98,7 +100,7 @@ class PostLikeServiceTest {
 
     @Test
     void setLike_성공시_변경_후_좋아요_수를_반환한다() {
-        when(postRepository.findById(POST_ID)).thenReturn(Optional.of(post()));
+        when(postRepository.findByIdForUpdate(POST_ID)).thenReturn(Optional.of(post()));
         when(postLikeRepository.existsByPost_IdAndUser_Id(POST_ID, USER_ID)).thenReturn(false);
         when(userRepository.getReferenceById(USER_ID)).thenReturn(User.builder().id(USER_ID).build());
         when(postLikeRepository.countByPost_Id(POST_ID)).thenReturn(5L);
@@ -115,7 +117,7 @@ class PostLikeServiceTest {
 
     @Test
     void unsetLike_게시물이_없으면_예외() {
-        when(postRepository.findById(POST_ID)).thenReturn(Optional.empty());
+        when(postRepository.findByIdForUpdate(POST_ID)).thenReturn(Optional.empty());
 
         PostException exception =
                 assertThrows(PostException.class, () -> service.unsetLike(USER_ID, POST_ID));
@@ -125,7 +127,7 @@ class PostLikeServiceTest {
 
     @Test
     void unsetLike_좋아요_여부와_관계없이_멱등하게_해제한다() {
-        when(postRepository.findById(POST_ID)).thenReturn(Optional.of(post()));
+        when(postRepository.findByIdForUpdate(POST_ID)).thenReturn(Optional.of(post()));
         when(postLikeRepository.countByPost_Id(POST_ID)).thenReturn(4L);
 
         PostLikeResponse response = service.unsetLike(USER_ID, POST_ID);

@@ -67,7 +67,8 @@ public interface FollowRepository extends JpaRepository<Follow, Long> {
     List<Object[]> countGroupedByBand();
 
     // UserAdapter에서 사용 : 사용자가 팔로우한 밴드들의 장르별 밴드 수 집계 (마이페이지 대표 장르용, [genre, count] 행)
-    @Query("SELECT f.band.genre, COUNT(f) FROM Follow f WHERE f.user.id = :userId GROUP BY f.band.genre")
+    // 밴드 장르는 복수라 장르가 여러 개인 밴드는 각 장르에 한 번씩 집계된다
+    @Query("SELECT g, COUNT(f) FROM Follow f JOIN f.band b JOIN b.genres g WHERE f.user.id = :userId GROUP BY g")
     @IncludesPendingBands(reason = "팔로우는 검수 통과 밴드에만 생성되고(FollowAdapter.existsBand 게이트) 검수 삭제 시 정리되므로 팔로우 행의 밴드는 항상 ACCEPTED다")
     List<Object[]> countGroupedByGenre(@Param("userId") Long userId);
 

@@ -67,7 +67,7 @@ public interface MyRecruitmentApi {
                                               "status": 200,
                                               "code": "SESSION200_23",
                                               "message": "모집 공고 관리 목록 조회에 성공했습니다.",
-                                              "result": {"bandId":1,"bandName":"WAVY","bandProfileImageUrl":"https://example.com/bands/wavy-profile.jpg","content":[{"sessionRecruitmentId":27,"dDay":18,"recruitmentTitle":"드럼 세션 구합니다","bandName":"WAVY","bandGenre":"인디","bandRegion":"서울","postedAgo":2,"summary":"장기적으로 함께 활동할 드러머를 찾습니다."},{"sessionRecruitmentId":26,"dDay":18,"recruitmentTitle":"드럼 세션 구합니다","bandName":"WAVY","bandGenre":"인디","bandRegion":"서울","postedAgo":2,"summary":"라이브와 앨범 작업 경험자를 우대합니다."}],"size":10,"nextCursor":null,"hasNext":false},
+                                              "result": {"bandId":1,"bandName":"WAVY","bandProfileImageUrl":"https://example.com/bands/wavy-profile.jpg","content":[{"sessionRecruitmentId":27,"dDay":18,"recruitmentTitle":"드럼 세션 구합니다","bandName":"WAVY","bandGenres":["인디"],"bandRegions":["서울"],"postedAgo":2,"summary":"장기적으로 함께 활동할 드러머를 찾습니다."},{"sessionRecruitmentId":26,"dDay":18,"recruitmentTitle":"드럼 세션 구합니다","bandName":"WAVY","bandGenres":["인디"],"bandRegions":["서울"],"postedAgo":2,"summary":"라이브와 앨범 작업 경험자를 우대합니다."}],"size":10,"nextCursor":null,"hasNext":false},
                                               "timeStamp": "2026-11-26 09:15:00"
                                             }
                                             """)

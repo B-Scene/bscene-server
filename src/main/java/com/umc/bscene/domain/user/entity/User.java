@@ -29,10 +29,11 @@ public class User extends BaseEntity {
     @Column(nullable = false, length = 10)
     private String name;
 
-    @Column(nullable = false)
+    // 가입 시 필수지만 탈퇴하면 파기하므로 컬럼은 nullable (V61). 활성 회원은 항상 값이 있다
+    @Column
     private LocalDate birthDate;
 
-    @Column(nullable = false)
+    @Column
     @Enumerated(EnumType.STRING)
     private Gender gender;
 
@@ -87,6 +88,9 @@ public class User extends BaseEntity {
         this.status = UserStatus.DELETED;
         this.deletedAt = LocalDateTime.now();
         this.name = WITHDRAWN_NAME;
+        // 개인정보 처리방침상 생년월일·성별은 탈퇴 시까지 보관 → 탈퇴 즉시 파기
+        this.birthDate = null;
+        this.gender = null;
     }
 
     public boolean isWithdrawn() {
