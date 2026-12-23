@@ -36,6 +36,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -55,6 +56,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -691,9 +693,40 @@ class StreamServiceImplNotificationTest {
             );
         }
 
+        // 상태 검사는 라이브 행 잠금 조회(findByIdForUpdate) 결과로 한다
+        private void givenLockedStream(AudioStream stream) {
+            given(audioStreamRepository.findByIdForUpdate(LIVE_ID))
+                    .willReturn(Optional.of(stream));
+        }
+
+        @Test
+        @DisplayName("라이브가 없으면 초대 기록 없음(CO_HOST_INVITATION_NOT_FOUND)으로 응답하고 멤버 행을 조회하지 않는다")
+        void 라이브가_없으면_초대없음으로_실패한다() {
+            given(audioStreamRepository.findByIdForUpdate(LIVE_ID))
+                    .willReturn(Optional.empty());
+
+            assertThatThrownBy(() ->
+                    streamService.decideCoHostInvitation(
+                            CO_HOST_ID,
+                            LIVE_ID,
+                            true
+                    ))
+                    .isInstanceOf(StreamException.class)
+                    .extracting(exception ->
+                            ((StreamException) exception)
+                                    .getBaseResponseCode())
+                    .isEqualTo(
+                            StreamErrorCode
+                                    .CO_HOST_INVITATION_NOT_FOUND
+                    );
+
+            verifyNoInteractions(streamMemberRepository, notifyPort);
+        }
+
         @Test
         @DisplayName("초대 기록이 없으면 CO_HOST_INVITATION_NOT_FOUND")
         void 초대기록이_없으면_실패한다() {
+            givenLockedStream(scheduledStream());
             given(streamMemberRepository
                     .findWithStreamByLiveIdAndUserId(
                             LIVE_ID,
@@ -725,6 +758,7 @@ class StreamServiceImplNotificationTest {
         @DisplayName("송출자 자신의 멤버 행은 공동 진행자 초대로 처리하지 않는다")
         void 송출자_자신의_행이면_실패한다() {
             AudioStream stream = scheduledStream();
+            givenLockedStream(stream);
             StreamMember broadcasterRow = StreamFixtures.member(
                     INVITATION_ID,
                     StreamFixtures.bandUser(BROADCASTER_ID),
@@ -766,6 +800,7 @@ class StreamServiceImplNotificationTest {
                 StreamMemberStatus status
         ) {
             AudioStream stream = scheduledStream();
+            givenLockedStream(stream);
             given(streamMemberRepository
                     .findWithStreamByLiveIdAndUserId(
                             LIVE_ID,
@@ -800,13 +835,15 @@ class StreamServiceImplNotificationTest {
                 names = {"CLOSED", "CANCELED"}
         )
         void 종료나_취소_상태에서는_실패한다(StreamStatus status) {
+            AudioStream stream = stream(status);
+            givenLockedStream(stream);
             given(streamMemberRepository
                     .findWithStreamByLiveIdAndUserId(
                             LIVE_ID,
                             CO_HOST_ID
                     ))
                     .willReturn(Optional.of(invitation(
-                            stream(status),
+                            stream,
                             StreamMemberStatus.INVITED
                     )));
 
@@ -829,9 +866,88 @@ class StreamServiceImplNotificationTest {
         }
 
         @Test
+        @DisplayName("[경합] 초대 행 스냅샷의 라이브가 OPEN이어도, 잠금 조회로 읽은 라이브가 종료(CLOSED)됐으면 수락을 거부하고 푸시를 예약하지 않는다")
+        void 잠금조회한_라이브가_종료됐으면_수락을_거부한다() {
+            // 종료 커밋 전에 읽힌 스냅샷(OPEN)과, 종료 커밋을 기다린 뒤 잠금 조회로 읽은 최신 상태(CLOSED)
+            AudioStream staleOpen = stream(StreamStatus.OPEN);
+            givenLockedStream(stream(StreamStatus.CLOSED));
+            given(streamMemberRepository
+                    .findWithStreamByLiveIdAndUserId(
+                            LIVE_ID,
+                            CO_HOST_ID
+                    ))
+                    .willReturn(Optional.of(invitation(
+                            staleOpen,
+                            StreamMemberStatus.INVITED
+                    )));
+
+            assertThatThrownBy(() ->
+                    streamService.decideCoHostInvitation(
+                            CO_HOST_ID,
+                            LIVE_ID,
+                            true
+                    ))
+                    .isInstanceOf(StreamException.class)
+                    .extracting(exception ->
+                            ((StreamException) exception)
+                                    .getBaseResponseCode())
+                    .isEqualTo(
+                            StreamErrorCode.AUDIO_STREAM_NOT_SCHEDULED
+                    );
+
+            verify(streamMemberRepository, never())
+                    .transitionStatus(any(), any(), any());
+            assertThat(TxSyncSupport.registeredCount()).isZero();
+            verifyNoInteractions(notifyPort);
+        }
+
+        @Test
+        @DisplayName("라이브 행을 잠금 조회한 뒤에 초대 행을 조회·전이한다 (잠금 순서: 라이브 행 → 멤버 행)")
+        void 라이브_행을_멤버_행보다_먼저_잠근다() {
+            AudioStream stream = stream(StreamStatus.OPEN);
+            givenLockedStream(stream);
+            given(streamMemberRepository
+                    .findWithStreamByLiveIdAndUserId(
+                            LIVE_ID,
+                            CO_HOST_ID
+                    ))
+                    .willReturn(Optional.of(invitation(
+                            stream,
+                            StreamMemberStatus.INVITED
+                    )));
+            given(streamMemberRepository.transitionStatus(
+                    INVITATION_ID,
+                    StreamMemberStatus.INVITED,
+                    StreamMemberStatus.ACCEPTED
+            )).willReturn(1);
+            given(bandMemberPort.getBandMemberNickname(
+                    BAND_ID,
+                    CO_HOST_ID
+            )).willReturn(Optional.of("활동명"));
+
+            streamService.decideCoHostInvitation(
+                    CO_HOST_ID,
+                    LIVE_ID,
+                    true
+            );
+
+            InOrder inOrder = inOrder(audioStreamRepository, streamMemberRepository);
+            inOrder.verify(audioStreamRepository).findByIdForUpdate(LIVE_ID);
+            inOrder.verify(streamMemberRepository)
+                    .findWithStreamByLiveIdAndUserId(LIVE_ID, CO_HOST_ID);
+            inOrder.verify(streamMemberRepository).transitionStatus(
+                    INVITATION_ID,
+                    StreamMemberStatus.INVITED,
+                    StreamMemberStatus.ACCEPTED
+            );
+            verify(audioStreamRepository, never()).findById(any());
+        }
+
+        @Test
         @DisplayName("상태 전이 경합에서 갱신 건수가 0이면 이미 처리된 초대로 응답한다")
         void 원자적_상태전이에_실패하면_재처리_예외() {
             AudioStream stream = scheduledStream();
+            givenLockedStream(stream);
             given(streamMemberRepository
                     .findWithStreamByLiveIdAndUserId(
                             LIVE_ID,
@@ -873,6 +989,7 @@ class StreamServiceImplNotificationTest {
         )
         void 수락하면_송출자에게_결과알림을_보낸다(StreamStatus status) {
             AudioStream stream = stream(status);
+            givenLockedStream(stream);
             given(streamMemberRepository
                     .findWithStreamByLiveIdAndUserId(
                             LIVE_ID,
@@ -929,6 +1046,7 @@ class StreamServiceImplNotificationTest {
         )
         void 거절하면_송출자에게_결과알림을_보낸다(StreamStatus status) {
             AudioStream stream = stream(status);
+            givenLockedStream(stream);
             StreamMember invitation = invitation(
                     stream,
                     StreamMemberStatus.INVITED

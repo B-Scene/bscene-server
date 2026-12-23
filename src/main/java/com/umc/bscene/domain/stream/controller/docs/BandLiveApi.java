@@ -175,7 +175,8 @@ public interface BandLiveApi {
             @ApiResponse(responseCode = "409", description = "요청이 현재 상태와 충돌함", content = @Content(
                     mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = {
                             @ExampleObject(name = "LIVE409_6", ref = "#/components/examples/LIVE409_6"),
-                            @ExampleObject(name = "LIVE409_8", ref = "#/components/examples/LIVE409_8")
+                            @ExampleObject(name = "LIVE409_8", ref = "#/components/examples/LIVE409_8"),
+                            @ExampleObject(name = "LIVE409_13", ref = "#/components/examples/LIVE409_13")
                     }))
     })
     ResponseEntity<SuccessResponse<Void>> acceptCoHostUpgrade(
