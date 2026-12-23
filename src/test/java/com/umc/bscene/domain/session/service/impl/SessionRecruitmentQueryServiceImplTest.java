@@ -62,6 +62,35 @@ class SessionRecruitmentQueryServiceImplTest {
 
     private SessionRecruitmentQueryServiceImpl service;
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"-2147483648,1", "-1,1", "0,1", "1,1", "50,50", "51,50", "2147483647,50"})
+    void clampsPageSizeAndKeepsLookaheadCursorForBothSorts(int requestedSize, int expectedSize) {
+        var items = java.util.stream.LongStream.rangeClosed(1, expectedSize + 1)
+                .mapToObj(i -> recruitment(1000L - i)).toList();
+        when(recruitmentRepository.findLatestRecruitments(
+                any(), eq(null), eq(null), eq(null), eq(null), eq(null), eq(null), any(Pageable.class)))
+                .thenReturn(items);
+        when(recruitmentRepository.findImminentRecruitments(
+                any(), eq(null), eq(null), eq(null), eq(null), eq(null), eq(null), any(Pageable.class)))
+                .thenReturn(items);
+
+        for (var sort : SessionRecruitmentSortType.values()) {
+            var response = service.getSessionRecruitments(1L, null, null, null, null, null, sort, null, requestedSize);
+            assertThat(response.getSize()).isEqualTo(expectedSize);
+            assertThat(response.getContent()).hasSize(expectedSize);
+            assertThat(response.getHasNext()).isTrue();
+            assertThat(response.getNextCursor()).isEqualTo(items.get(expectedSize - 1).getSessionRecruitmentId());
+        }
+        var latestPage = ArgumentCaptor.forClass(Pageable.class);
+        verify(recruitmentRepository).findLatestRecruitments(
+                any(), eq(null), eq(null), eq(null), eq(null), eq(null), eq(null), latestPage.capture());
+        assertThat(latestPage.getValue().getPageSize()).isEqualTo(expectedSize + 1);
+        var imminentPage = ArgumentCaptor.forClass(Pageable.class);
+        verify(recruitmentRepository).findImminentRecruitments(
+                any(), eq(null), eq(null), eq(null), eq(null), eq(null), eq(null), imminentPage.capture());
+        assertThat(imminentPage.getValue().getPageSize()).isEqualTo(expectedSize + 1);
+    }
+
     @BeforeEach
     void setUp() {
         service = new SessionRecruitmentQueryServiceImpl(

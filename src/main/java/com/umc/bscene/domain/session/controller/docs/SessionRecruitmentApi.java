@@ -254,7 +254,7 @@ public interface SessionRecruitmentApi {
             @Parameter(description = "검색어", example = "드럼") String keyword,
             @Parameter(description = "정렬 방식", example = "LATEST") SessionRecruitmentSortType sort,
             @Parameter(description = "이전 응답의 nextCursor 값. 첫 페이지에서는 생략") Long cursorId,
-            @Parameter(description = "페이지 크기") Integer size
+            @Parameter(description = "페이지 크기. 기본값 10, 1 미만은 1, 50 초과는 50으로 보정합니다.") Integer size
     );
 
     @Operation(tags = "세션", summary = "최근 검색어 조회",
