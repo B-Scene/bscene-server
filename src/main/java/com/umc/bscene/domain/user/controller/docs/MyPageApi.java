@@ -524,7 +524,7 @@ public interface MyPageApi {
     );
 
     @Operation(tags = "마이", summary = "밴드의 세션 지원 수락·거절",
-            description = "밴드가 지원을 수락 또는 거절합니다. 수락 시 지원자의 최종 결정이 필요합니다. HTTP 200의 응답 본문에 status 204가 담깁니다.",
+            description = "해당 밴드의 ACCEPTED MEMBER이며 해당 밴드 프로필이 활성 상태여야 지원을 수락·거절할 수 있습니다. SESSION·INVITED·비소속자는 불가합니다. HTTP 200 응답 본문의 status는 204입니다.",
             security = @SecurityRequirement(name = "bearerAuth"),
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(mediaType = "application/json",

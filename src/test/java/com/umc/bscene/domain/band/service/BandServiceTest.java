@@ -108,6 +108,43 @@ class BandServiceTest {
     private static final Long MEMBER_ID = 3L;
     private static final Long SESSION_USER_ID = 4L;
 
+    @Test
+    void rejectsOtherBandUserBeforeReadingMembersOrInviteCandidates() {
+        when(bandRepository.findById(BAND_ID)).thenReturn(Optional.of(band(BAND_ID, OWNER_ID)));
+        BandException membersError = assertThrows(BandException.class,
+                () -> service.getMembers(99L, BAND_ID));
+        BandException searchError = assertThrows(BandException.class,
+                () -> service.searchInviteTargets(99L, BAND_ID, "name"));
+        assertEquals(BandErrorCode.BAND_PERMISSION_DENIED, membersError.getBaseResponseCode());
+        assertEquals(BandErrorCode.BAND_MEMBER_INVITE_FORBIDDEN, searchError.getBaseResponseCode());
+        verify(bandMemberRepository, never()).findWithProfileByBand_IdOrderByIdAsc(any());
+        verify(userRepository, never()).findByNameContaining(any());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"MEMBER,INVITED", "SESSION,ACCEPTED", "SESSION,INVITED"})
+    void sessionAndInvitedUsersCannotManageMemberLists(BandMemberType type, BandMemberStatus status) {
+        when(bandRepository.findById(BAND_ID)).thenReturn(Optional.of(band(BAND_ID, OWNER_ID)));
+        // SESSION, even ACCEPTED, cannot satisfy the ACCEPTED MEMBER policy query.
+        when(bandMemberRepository.existsByBand_IdAndUser_IdAndStatusAndMemberType(
+                eq(BAND_ID), eq(SESSION_USER_ID), any(BandMemberStatus.class), any(BandMemberType.class)))
+                .thenAnswer(call -> call.getArgument(2) == status && call.getArgument(3) == type);
+        assertThrows(BandException.class, () -> service.getMembers(SESSION_USER_ID, BAND_ID));
+        assertThrows(BandException.class, () -> service.searchInviteTargets(SESSION_USER_ID, BAND_ID, "name"));
+        verify(bandMemberRepository, never()).findWithProfileByBand_IdOrderByIdAsc(any());
+        verify(userRepository, never()).findByNameContaining(any());
+    }
+
+    @Test
+    void acceptedMemberCanReadAndSearchWithoutActiveProfile() {
+        when(bandRepository.findById(BAND_ID)).thenReturn(Optional.of(band(BAND_ID, OWNER_ID)));
+        givenFullMember(MEMBER_ID);
+        when(bandMemberRepository.findWithProfileByBand_IdOrderByIdAsc(BAND_ID)).thenReturn(List.of());
+        when(userRepository.findByNameContaining("name")).thenReturn(List.of());
+        assertTrue(service.getMembers(MEMBER_ID, BAND_ID).isEmpty());
+        assertTrue(service.searchInviteTargets(MEMBER_ID, BAND_ID, "name").isEmpty());
+    }
+
     @BeforeEach
     void setUp() {
         service = new BandService(
@@ -607,7 +644,7 @@ class BandServiceTest {
     @Test
     void searchInviteTargets_키워드가_공백이면_예외() {
         BandException exception = assertThrows(BandException.class,
-                () -> service.searchInviteTargets(BAND_ID, "   "));
+                () -> service.searchInviteTargets(OWNER_ID, BAND_ID, "   "));
 
         assertEquals(BandErrorCode.INVALID_MEMBER_SEARCH_KEYWORD, exception.getBaseResponseCode());
     }
@@ -619,7 +656,7 @@ class BandServiceTest {
         when(userRepository.findByNameContaining("검색어")).thenReturn(List.of(found));
         when(bandMemberRepository.findWithUserByBandIdAndUserIdIn(eq(BAND_ID), anyList())).thenReturn(List.of());
 
-        List<BandMemberSearchItem> result = service.searchInviteTargets(BAND_ID, "검색어");
+        List<BandMemberSearchItem> result = service.searchInviteTargets(OWNER_ID, BAND_ID, "검색어");
 
         assertEquals(1, result.size());
         assertTrue(result.get(0).inviteAvailable());
@@ -634,7 +671,7 @@ class BandServiceTest {
         when(userRepository.findByNameContaining("탈퇴")).thenReturn(List.of(active, withdrawn));
         when(bandMemberRepository.findWithUserByBandIdAndUserIdIn(BAND_ID, List.of(2L))).thenReturn(List.of());
 
-        List<BandMemberSearchItem> result = service.searchInviteTargets(BAND_ID, "탈퇴");
+        List<BandMemberSearchItem> result = service.searchInviteTargets(OWNER_ID, BAND_ID, "탈퇴");
 
         assertEquals(List.of(2L), result.stream().map(BandMemberSearchItem::userId).toList());
     }
@@ -1151,7 +1188,7 @@ class BandServiceTest {
         )).thenReturn(List.of(acceptedMember, invitedMember));
 
         List<BandMemberSearchItem> response =
-                service.searchInviteTargets(BAND_ID, "  검색어  ");
+                service.searchInviteTargets(OWNER_ID, BAND_ID, "  검색어  ");
 
         assertEquals(BandMemberStatus.ACCEPTED,
                 response.get(0).bandMemberStatus());

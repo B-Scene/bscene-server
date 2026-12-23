@@ -61,7 +61,7 @@ public final class SwaggerErrorExamples {
                 .flatMap(Arrays::stream)
                 .filter(code -> referenced.contains(code.getCode()))
                 .collect(Collectors.toMap(BaseResponseCode::getCode, Function.identity()));
-        // 멤버 초대 오류와 코드 값이 같지만 메시지가 다르므로 예시 이름을 구분한다.
+        // Preserve named Swagger references for backward compatibility.
         errorCodes.put("PROFILE_ACTIVATION_FORBIDDEN", BandErrorCode.PROFILE_ACTIVATION_FORBIDDEN);
         errorCodes.put("BAND_MEMBER_INVITE_FORBIDDEN", BandErrorCode.BAND_MEMBER_INVITE_FORBIDDEN);
         // 라이브 채팅에도 LIVE404_6이 있으므로 공동 진행 초대의 응답을 별도 이름으로 등록한다.

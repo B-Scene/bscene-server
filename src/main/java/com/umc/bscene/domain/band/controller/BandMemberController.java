@@ -125,10 +125,11 @@ public class BandMemberController implements BandMemberApi, FanHomeBandMemberApi
     // 초대 대상 닉네임 검색 API
     @GetMapping("/search")
     public ResponseEntity<SuccessResponse<List<BandMemberSearchItem>>> searchInviteTargets(
+            @AuthenticationPrincipal AuthMember authMember,
             @PathVariable Long bandId,
             @RequestParam String keyword
     ) {
-        List<BandMemberSearchItem> response = bandService.searchInviteTargets(bandId, keyword);
+        List<BandMemberSearchItem> response = bandService.searchInviteTargets(authMember.getUser().getId(), bandId, keyword);
         SuccessResponse<List<BandMemberSearchItem>> successResponse = SuccessResponse.of(
                 response,
                 BandSuccessCode.BAND_MEMBER_SEARCH_SUCCESS
