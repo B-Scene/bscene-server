@@ -12,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.data.jpa.repository.Modifying;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
@@ -68,7 +69,8 @@ public interface PerformanceParticipationRepository extends JpaRepository<Perfor
             Pageable pageable
     );
 
-    // 현재부터 1시간 이내에 시작하며 아직 사전 알림을 발송하지 않은 참여 기록 조회
+    // 공연 사전 알림 발송 대상 : 지정한 날짜에 열리는 공연의 알림 설정자 중 아직 알림을 받지 않은 참여 기록 조회
+    // 발송 시각(alarmSetBefore) 이후에 알림을 설정한 사람은 대상에서 뺀다 (설정은 되지만 지난 알림은 보내지 않는다)
     @Query("""
         SELECT pp
         FROM PerformanceParticipation pp
@@ -77,31 +79,17 @@ public interface PerformanceParticipationRepository extends JpaRepository<Perfor
         JOIN FETCH pp.user
         WHERE pp.status = :participationStatus
           AND pp.reminderSentAt IS NULL
+          AND pp.createdAt < :alarmSetBefore
           AND p.status = :performanceStatus
-          AND (
-                p.performanceDate > :fromDate
-                OR (
-                    p.performanceDate = :fromDate
-                    AND p.startTime > :fromTime
-                )
-          )
-          AND (
-                p.performanceDate < :toDate
-                OR (
-                    p.performanceDate = :toDate
-                    AND p.startTime <= :toTime
-                )
-          )
-        ORDER BY p.performanceDate ASC, p.startTime ASC, p.id ASC, pp.id ASC
+          AND p.performanceDate = :performanceDate
+        ORDER BY p.startTime ASC, p.id ASC, pp.id ASC
         """)
     @IncludesPendingBands(reason = "공연은 활동 생성 게이트(BAND_NOT_VERIFIED)로 ACCEPTED 밴드에서만 생성된다")
     List<PerformanceParticipation> findReminderTargets(
             @Param("participationStatus") ParticipationStatus participationStatus,
             @Param("performanceStatus") PerformanceStatus performanceStatus,
-            @Param("fromDate") LocalDate fromDate,
-            @Param("fromTime") LocalTime fromTime,
-            @Param("toDate") LocalDate toDate,
-            @Param("toTime") LocalTime toTime
+            @Param("performanceDate") LocalDate performanceDate,
+            @Param("alarmSetBefore") LocalDateTime alarmSetBefore
     );
 
     // 참여 확인 대기 목록 : 알림 설정(SCHEDULED) 상태이고 공연 시작시간이 이미 지난 공연 조회 (삭제된 공연 제외)

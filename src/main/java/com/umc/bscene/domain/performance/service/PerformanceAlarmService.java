@@ -19,12 +19,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class PerformanceAlarmService {
+
+    // 공연 일시는 한국 시간으로 저장된다. 서버 시간대 설정과 무관하게 같은 기준으로 비교하도록
+    // 현재 시각도 알림 스케줄러(PerformanceReminderScheduler)와 같은 한국 시간으로 구한다
+    private static final ZoneId SERVICE_ZONE = ZoneId.of("Asia/Seoul");
 
     private final PerformanceParticipationRepository performanceParticipationRepository;
     private final PerformanceRepository performanceRepository;
@@ -39,7 +44,7 @@ public class PerformanceAlarmService {
 
         // 이미 시작된 공연은 알림 설정 불가 (참여 확인 모달 응답 후 재등록 방지 포함)
         LocalDateTime performanceStartAt = LocalDateTime.of(performance.getPerformanceDate(), performance.getStartTime());
-        if (!performanceStartAt.isAfter(LocalDateTime.now())) {
+        if (!performanceStartAt.isAfter(LocalDateTime.now(SERVICE_ZONE))) {
             throw new PerformanceException(PerformanceErrorCode.ALREADY_STARTED_PERFORMANCE);
         }
 
@@ -80,7 +85,7 @@ public class PerformanceAlarmService {
 
     // 참여 확인 대기 공연 목록 조회 → 알림 설정(SCHEDULED) 상태로 시작시간이 지난 공연 (팬모드 홈 모달 노출용)
     public PendingParticipationResponse getPendingParticipations(Long userId) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(SERVICE_ZONE);
         List<PerformanceParticipation> pendingParticipations = performanceParticipationRepository
                 .findPendingConfirmations(userId, ParticipationStatus.SCHEDULED, PerformanceStatus.ACTIVE,
                         now.toLocalDate(), now.toLocalTime());
@@ -104,7 +109,7 @@ public class PerformanceAlarmService {
         // 시작 전 공연은 참여완료 불가 (참여 확인 모달은 시작시간이 지난 공연에만 노출됨)
         Performance performance = participation.getPerformance();
         LocalDateTime performanceStartAt = LocalDateTime.of(performance.getPerformanceDate(), performance.getStartTime());
-        if (performanceStartAt.isAfter(LocalDateTime.now())) {
+        if (performanceStartAt.isAfter(LocalDateTime.now(SERVICE_ZONE))) {
             throw new PerformanceException(PerformanceErrorCode.PERFORMANCE_NOT_STARTED);
         }
 

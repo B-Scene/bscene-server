@@ -1,5 +1,6 @@
 package com.umc.bscene.domain.search.service;
 
+import co.elastic.clients.elasticsearch._types.FieldValue;
 import co.elastic.clients.elasticsearch._types.SortOrder;
 import com.umc.bscene.domain.auth.enums.onboarding.Genre;
 import com.umc.bscene.domain.auth.enums.onboarding.Region;
@@ -27,6 +28,7 @@ import org.springframework.data.elasticsearch.core.SearchHits;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -70,7 +72,7 @@ public class SearchService {
 
     public ExploreSearchResponse search(
             Long userId, String keyword, SearchType type, SearchSortType sort,
-            Genre genre, Region region, boolean withDummy, String cursor, int size
+            List<Genre> genres, List<Region> regions, boolean withDummy, String cursor, int size
     ) {
         if (keyword == null || keyword.isBlank()) {
             throw new SearchException(SearchErrorCode.KEYWORD_REQUIRED);
@@ -79,10 +81,10 @@ public class SearchService {
 
         try {
             ExploreSearchResponse response = switch (type) {
-                case ALL -> searchAll(userId, trimmed, sort, genre, region, withDummy);
-                case BAND -> searchBandsOnly(userId, trimmed, sort, genre, region, withDummy, cursor, size);
-                case PERFORMANCE -> searchPerformancesOnly(trimmed, sort, genre, region, withDummy, cursor, size);
-                case POST -> searchPostsOnly(trimmed, sort, genre, region, withDummy, cursor, size);
+                case ALL -> searchAll(userId, trimmed, sort, genres, regions, withDummy);
+                case BAND -> searchBandsOnly(userId, trimmed, sort, genres, regions, withDummy, cursor, size);
+                case PERFORMANCE -> searchPerformancesOnly(trimmed, sort, genres, regions, withDummy, cursor, size);
+                case POST -> searchPostsOnly(trimmed, sort, genres, regions, withDummy, cursor, size);
             };
             // 커서 없는 첫 페이지만 "새로운 검색" — 무한스크롤 다음 페이지 요청은 기록하지 않는다
             if (cursor == null || cursor.isBlank()) {
@@ -108,13 +110,13 @@ public class SearchService {
     }
 
     // 통합 모드 : 쿼리 3개를 multiSearch(_msearch) 한 번으로 실행, 섹션별 상위 SECTION_SIZE개 + 전체 건수 합산
-    private ExploreSearchResponse searchAll(Long userId, String keyword, SearchSortType sort, Genre genre, Region region, boolean withDummy) {
+    private ExploreSearchResponse searchAll(Long userId, String keyword, SearchSortType sort, List<Genre> genres, List<Region> regions, boolean withDummy) {
         NativeQuery bandQuery = buildQuery(keyword, BAND_FUZZY_FIELDS, BAND_EXACT_FIELDS, BAND_PREFIX_FIELDS,
-                "name", genre, region, withDummy, "createdAt", sort, SECTION_SIZE, null);
+                "name", genres, regions, withDummy, "createdAt", sort, SECTION_SIZE, null);
         NativeQuery performanceQuery = buildQuery(keyword, PERFORMANCE_FUZZY_FIELDS, PERFORMANCE_EXACT_FIELDS, PERFORMANCE_PREFIX_FIELDS,
-                "title", genre, region, withDummy, "performanceDate", sort, SECTION_SIZE, null);
+                "title", genres, regions, withDummy, "performanceDate", sort, SECTION_SIZE, null);
         NativeQuery postQuery = buildQuery(keyword, POST_FUZZY_FIELDS, POST_EXACT_FIELDS, POST_PREFIX_FIELDS,
-                "title", genre, region, withDummy, "uploadedAt", sort, SECTION_SIZE, null);
+                "title", genres, regions, withDummy, "uploadedAt", sort, SECTION_SIZE, null);
 
         List<SearchHits<?>> results = elasticsearchOperations.multiSearch(
                 List.of(bandQuery, performanceQuery, postQuery),
@@ -142,10 +144,10 @@ public class SearchService {
     }
 
     // 단일 모드 : 밴드만 커서 기반 무한스크롤
-    private ExploreSearchResponse searchBandsOnly(Long userId, String keyword, SearchSortType sort, Genre genre, Region region, boolean withDummy, String cursor, int size) {
+    private ExploreSearchResponse searchBandsOnly(Long userId, String keyword, SearchSortType sort, List<Genre> genres, List<Region> regions, boolean withDummy, String cursor, int size) {
         int pageSize = clampSize(size);
         NativeQuery query = buildQuery(keyword, BAND_FUZZY_FIELDS, BAND_EXACT_FIELDS, BAND_PREFIX_FIELDS,
-                "name", genre, region, withDummy, "createdAt", sort, pageSize + 1, SearchCursor.decode(cursor, sort));
+                "name", genres, regions, withDummy, "createdAt", sort, pageSize + 1, SearchCursor.decode(cursor, sort));
         CursorSlice<BandDocument> slice = searchSlice(query, BandDocument.class, pageSize, sort);
 
         return new ExploreSearchResponse(
@@ -156,10 +158,10 @@ public class SearchService {
     }
 
     // 단일 모드 : 공연만 커서 기반 무한스크롤
-    private ExploreSearchResponse searchPerformancesOnly(String keyword, SearchSortType sort, Genre genre, Region region, boolean withDummy, String cursor, int size) {
+    private ExploreSearchResponse searchPerformancesOnly(String keyword, SearchSortType sort, List<Genre> genres, List<Region> regions, boolean withDummy, String cursor, int size) {
         int pageSize = clampSize(size);
         NativeQuery query = buildQuery(keyword, PERFORMANCE_FUZZY_FIELDS, PERFORMANCE_EXACT_FIELDS, PERFORMANCE_PREFIX_FIELDS,
-                "title", genre, region, withDummy, "performanceDate", sort, pageSize + 1, SearchCursor.decode(cursor, sort));
+                "title", genres, regions, withDummy, "performanceDate", sort, pageSize + 1, SearchCursor.decode(cursor, sort));
         CursorSlice<PerformanceDocument> slice = searchSlice(query, PerformanceDocument.class, pageSize, sort);
 
         return new ExploreSearchResponse(
@@ -170,10 +172,10 @@ public class SearchService {
     }
 
     // 단일 모드 : 게시물(영상/사진/글)만 커서 기반 무한스크롤
-    private ExploreSearchResponse searchPostsOnly(String keyword, SearchSortType sort, Genre genre, Region region, boolean withDummy, String cursor, int size) {
+    private ExploreSearchResponse searchPostsOnly(String keyword, SearchSortType sort, List<Genre> genres, List<Region> regions, boolean withDummy, String cursor, int size) {
         int pageSize = clampSize(size);
         NativeQuery query = buildQuery(keyword, POST_FUZZY_FIELDS, POST_EXACT_FIELDS, POST_PREFIX_FIELDS,
-                "title", genre, region, withDummy, "uploadedAt", sort, pageSize + 1, SearchCursor.decode(cursor, sort));
+                "title", genres, regions, withDummy, "uploadedAt", sort, pageSize + 1, SearchCursor.decode(cursor, sort));
         CursorSlice<PostDocument> slice = searchSlice(query, PostDocument.class, pageSize, sort);
 
         return new ExploreSearchResponse(
@@ -187,12 +189,12 @@ public class SearchService {
      * 타입 공통 쿼리 조립 (Kibana 실습에서 검증한 최종 쿼리의 자바 번역).
      * must   : multi_match — 검색어를 타입별 필드·가중치로 매칭 (점수 계산)
      * should : match_phrase(구문 일치) + term(raw 완전 일치) 가점 → 더 비슷한 제목이 위로
-     * filter : 장르·지역 선택 시 + withDummy=false 시 더미 밴드 경계 초과 id만 (점수 무관, 캐싱)
+     * filter : 장르·지역 선택 시(복수 선택 가능) + withDummy=false 시 더미 밴드 경계 초과 id만 (점수 무관, 캐싱)
      * sort   : 정확도 = _score → 날짜 → docId / 인기 = popularity → _score → docId — search_after가 요구하는 결정적 정렬
      */
     private NativeQuery buildQuery(
             String keyword, List<String> fuzzyFields, List<String> exactFields, List<String> prefixFields,
-            String titleField, Genre genre, Region region, boolean withDummy, String dateSortField, SearchSortType sort,
+            String titleField, List<Genre> genres, List<Region> regions, boolean withDummy, String dateSortField, SearchSortType sort,
             int size, List<Object> searchAfter
     ) {
         var builder = NativeQuery.builder()
@@ -210,11 +212,16 @@ public class SearchService {
                             .minimumShouldMatch("1")));
                     b.should(s -> s.matchPhrase(mp -> mp.field(titleField).query(keyword)));
                     b.should(s -> s.term(t -> t.field(titleField + ".raw").value(keyword)));
-                    if (genre != null) {
-                        b.filter(f -> f.term(t -> t.field("genre").value(genre.name())));
+                    // 장르·지역은 복수 선택. 같은 필터 안에서는 "고른 것 중 하나라도 해당"(OR),
+                    // 장르 필터와 지역 필터 사이는 "둘 다 만족"(AND)
+                    // 밴드·게시물은 문서에 장르·지역이 여러 개, 공연은 하나씩 들어 있지만 terms 는 양쪽 모두 같은 방식으로 걸러 낸다
+                    List<FieldValue> genreValues = toFilterValues(genres);
+                    if (!genreValues.isEmpty()) {
+                        b.filter(f -> f.terms(t -> t.field("genre").terms(v -> v.value(genreValues))));
                     }
-                    if (region != null) {
-                        b.filter(f -> f.term(t -> t.field("region").value(region.name())));
+                    List<FieldValue> regionValues = toFilterValues(regions);
+                    if (!regionValues.isEmpty()) {
+                        b.filter(f -> f.terms(t -> t.field("region").terms(v -> v.value(regionValues))));
                     }
                     // withDummy=false : 더미 밴드 제외 (경계 초과 id만) — 세 인덱스 모두 bandId 필드를 가져
                     // 밴드 섹션뿐 아니라 더미 밴드의 공연·게시물도 함께 걸러진다
@@ -285,5 +292,19 @@ public class SearchService {
 
     private int clampSize(int size) {
         return Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+    }
+
+    // 필터로 고른 값(장르·지역)을 ES terms 필터 값으로 바꾼다. 선택하지 않았으면 빈 목록 → 필터를 걸지 않는다
+    // 같은 값을 여러 번 보내도 한 번만 쓴다
+    static List<FieldValue> toFilterValues(List<? extends Enum<?>> selected) {
+        if (selected == null) {
+            return List.of();
+        }
+        return selected.stream()
+                .filter(Objects::nonNull)
+                .map(Enum::name)
+                .distinct()
+                .map(FieldValue::of)
+                .toList();
     }
 }
