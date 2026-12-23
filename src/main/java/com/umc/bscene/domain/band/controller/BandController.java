@@ -100,10 +100,11 @@ public class BandController implements MyBandApi, BandProfileApi, ExploreBandApi
     @GetMapping("/{bandId}")
     public ResponseEntity<SuccessResponse<BandProfileResponse>> getBandProfile(
             @AuthenticationPrincipal AuthMember authMember,
-            @PathVariable Long bandId
+            @PathVariable Long bandId,
+            @RequestParam(required = false) String recommendationRequestId
     ) {
         BandProfileResponse response = bandService.getBandProfile(authMember.getUser().getId(), bandId);
-        interactionService.recordClick(authMember.getUser().getId(), bandId);
+        interactionService.recordClick(authMember.getUser().getId(), bandId, recommendationRequestId);
         SuccessResponse<BandProfileResponse> successResponse = SuccessResponse.of(
                 response,
                 BandSuccessCode.BAND_PROFILE_GET_SUCCESS
@@ -116,10 +117,11 @@ public class BandController implements MyBandApi, BandProfileApi, ExploreBandApi
     @GetMapping("/{bandId}/detail")
     public ResponseEntity<SuccessResponse<BandDetailResponse>> getBandDetail(
             @AuthenticationPrincipal AuthMember authMember,
-            @PathVariable Long bandId
+            @PathVariable Long bandId,
+            @RequestParam(required = false) String recommendationRequestId
     ) {
         BandDetailResponse response = bandService.getBandDetail(authMember.getUser().getId(), bandId);
-        interactionService.recordClick(authMember.getUser().getId(), bandId);
+        interactionService.recordClick(authMember.getUser().getId(), bandId, recommendationRequestId);
         SuccessResponse<BandDetailResponse> successResponse = SuccessResponse.of(
                 response,
                 BandSuccessCode.BAND_DETAIL_GET_SUCCESS

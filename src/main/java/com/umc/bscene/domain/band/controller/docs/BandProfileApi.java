@@ -161,7 +161,9 @@ public interface BandProfileApi {
     })
     ResponseEntity<SuccessResponse<BandProfileResponse>> getBandProfile(
             @Parameter(hidden = true) AuthMember authMember,
-            @Parameter(example = "1") Long bandId
+            @Parameter(example = "1") Long bandId,
+            @Parameter(description = "추천 목록에서 눌러 들어온 경우, 추천 응답의 recommendationRequestId. 그 외 진입은 생략합니다.",
+                    example = "3f2b8c1e-6d4a-4f7b-9a21-0c5e7d8b9f10") String recommendationRequestId
     );
 
     @Operation(tags = "밴드모드_내밴드(밴드 프로필)", summary = "밴드 프로필 수정",

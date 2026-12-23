@@ -18,7 +18,10 @@ import org.springframework.http.ResponseEntity;
 public interface ExploreBandApi {
 
     @Operation(tags = "팬모드_탐색", summary = "추천 밴드 조회",
-            description = "개인화 추천 밴드 목록을 조회합니다. 다음 페이지는 응답의 nextCursor를 사용합니다.",
+            description = "개인화 추천 밴드 목록을 조회합니다. 다음 페이지는 응답의 nextCursor를 사용합니다. "
+                    + "recommendationRequestId는 페이지마다 새로 발급되며, 이 목록에서 밴드를 누르면 "
+                    + "밴드 프로필·상세 조회에 그대로 전달해 주세요. fallback은 취향 기반 후보가 없어 "
+                    + "인기·신생 밴드로 채운 경우 true입니다.",
             security = @SecurityRequirement(name = "bearerAuth"), responses = {
             @ApiResponse(responseCode = "200", description = "추천 밴드 목록을 조회했습니다.", content = @Content(
                     mediaType = "application/json", schema = @Schema(implementation = ExploreApiResponseSchemas.BandRecommendResponseEnvelope.class), examples = {
@@ -53,7 +56,8 @@ public interface ExploreBandApi {
                                         ],
                                         "hasNext": true,
                                         "nextCursor": 2,
-                                        "fallback": false
+                                        "fallback": false,
+                                        "recommendationRequestId": "3f2b8c1e-6d4a-4f7b-9a21-0c5e7d8b9f10"
                                       },
                                       "timeStamp": "2026-07-20 04:38:16"
                                     }
@@ -132,6 +136,8 @@ public interface ExploreBandApi {
     })
     ResponseEntity<SuccessResponse<BandDetailResponse>> getBandDetail(
             @Parameter(hidden = true) AuthMember authMember,
-            @Parameter(description = "밴드 ID", example = "1") Long bandId
+            @Parameter(description = "밴드 ID", example = "1") Long bandId,
+            @Parameter(description = "추천 목록에서 눌러 들어온 경우, 추천 응답의 recommendationRequestId. 그 외 진입은 생략합니다.",
+                    example = "3f2b8c1e-6d4a-4f7b-9a21-0c5e7d8b9f10") String recommendationRequestId
     );
 }

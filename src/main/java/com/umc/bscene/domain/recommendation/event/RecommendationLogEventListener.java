@@ -38,6 +38,8 @@ public class RecommendationLogEventListener {
                             .band(bandRepository.getReferenceById(exposure.bandId()))
                             .position(exposure.position())
                             .algorithmVersion(exposure.algorithmVersion())
+                            .requestId(event.requestId())
+                            .surface(event.surface())
                             .build())
                     .toList();
             bandRecommendationLogRepository.saveAll(logs);

@@ -3,6 +3,7 @@ package com.umc.bscene.domain.band.adapter;
 import com.umc.bscene.domain.band.service.BandRecommendationService;
 import com.umc.bscene.domain.fanhome.dto.response.FanHomeResponse.RecommendedBandItem;
 import com.umc.bscene.domain.fanhome.port.BandPort;
+import com.umc.bscene.domain.recommendation.enums.RecommendationSurface;
 import lombok.RequiredArgsConstructor;
 
 import java.util.List;
@@ -20,8 +21,9 @@ public class FanHomeAdapter implements BandPort {
 
     @Override
     public List<RecommendedBandItem> recommendTopBands(Long userId, int limit) {
-        // 첫 페이지에서 limit개만 조회 (cursor = null → 상위 점수부터)
-        return bandRecommendationService.getRecommendedBands(userId, null, limit).bands().stream()
+        // 첫 페이지에서 limit개만 조회 (cursor = null → 상위 점수부터), 노출 로그에는 팬홈 노출로 남긴다
+        return bandRecommendationService.getRecommendedBands(userId, null, limit, true, RecommendationSurface.FAN_HOME)
+                .bands().stream()
                 .map(band -> new RecommendedBandItem(
                         band.bandId(),
                         band.name(),

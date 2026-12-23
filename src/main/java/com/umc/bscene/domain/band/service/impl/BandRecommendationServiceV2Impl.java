@@ -13,6 +13,7 @@ import com.umc.bscene.domain.performance.enums.PerformanceStatus;
 import com.umc.bscene.domain.performance.repository.PerformanceRepository;
 import com.umc.bscene.domain.post.repository.PostRepository;
 import com.umc.bscene.domain.recommendation.entity.BandSimilarity;
+import com.umc.bscene.domain.recommendation.enums.RecommendationSurface;
 import com.umc.bscene.domain.recommendation.event.BandRecommendationExposedEvent;
 import com.umc.bscene.domain.recommendation.repository.BandInteractionRepository;
 import com.umc.bscene.domain.recommendation.repository.BandRecommendationLogRepository;
@@ -43,6 +44,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -132,7 +134,8 @@ public class BandRecommendationServiceV2Impl implements BandRecommendationServic
     private final BandRecommendationLogRepository bandRecommendationLogRepository;
 
     @Override
-    public BandRecommendResponse getRecommendedBands(Long userId, Long cursor, Integer size, boolean withDummy) {
+    public BandRecommendResponse getRecommendedBands(
+            Long userId, Long cursor, Integer size, boolean withDummy, RecommendationSurface surface) {
         int limit = (size != null) ? Math.min(size, RECOMMEND_LIMIT) : RECOMMEND_LIMIT;
 
         User user = userRepository.getReferenceById(userId);
@@ -250,9 +253,12 @@ public class BandRecommendationServiceV2Impl implements BandRecommendationServic
         boolean hasNext = toIndex < total;
         Long nextCursor = hasNext ? (long) toIndex : null;
 
-        publishExposedEvent(userId, items, fromIndex);
+        // 요청 ID는 페이지마다 새로 발급한다 : 페이지 요청마다 점수를 다시 계산하므로 응답 단위가 곧 노출 단위
+        String requestId = UUID.randomUUID().toString();
+        publishExposedEvent(userId, requestId, surface, items, fromIndex);
 
-        return BandRecommendResponse.of(items, hasNext, nextCursor);
+        boolean fallback = !coldStartFallback.bands().isEmpty();
+        return BandRecommendResponse.of(items, hasNext, nextCursor, fallback, requestId);
     }
 
     // 장르/지역 선호 일치 밴드 + 팔로우 밴드와 유사한 밴드를 후보군으로 모은다 (전체 밴드 스캔 방지)
@@ -461,12 +467,14 @@ public class BandRecommendationServiceV2Impl implements BandRecommendationServic
         return REASON_ACTIVITY;
     }
 
-    private void publishExposedEvent(Long userId, List<BandRecommendItem> items, int positionOffset) {
+    private void publishExposedEvent(
+            Long userId, String requestId, RecommendationSurface surface,
+            List<BandRecommendItem> items, int positionOffset) {
         List<BandRecommendationExposedEvent.Exposure> exposures = IntStream.range(0, items.size())
                 .mapToObj(i -> new BandRecommendationExposedEvent.Exposure(
                         items.get(i).bandId(), positionOffset + i + 1, ALGORITHM_VERSION))
                 .toList();
-        eventPublisher.publishEvent(new BandRecommendationExposedEvent(userId, exposures));
+        eventPublisher.publishEvent(new BandRecommendationExposedEvent(userId, requestId, surface, exposures));
     }
 
     private record ScoredBand(Band band, double score, LocalDateTime lastActivityAt, String reason) {
