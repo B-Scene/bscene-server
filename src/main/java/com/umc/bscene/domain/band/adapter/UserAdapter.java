@@ -121,7 +121,9 @@ public class UserAdapter implements BandPort {
 
     @Override
     public List<MyBandProfile> getAssociatedBandProfiles(Long userId) {
-        return bandMemberRepository.getMyBandProfiles(userId, BandMemberStatus.ACCEPTED);
+        return bandMemberRepository.findMyBandMemberships(userId, BandMemberStatus.ACCEPTED).stream()
+                .map(this::toMyBandProfile)
+                .toList();
     }
 
     @Override
@@ -177,6 +179,20 @@ public class UserAdapter implements BandPort {
         return bandMemberRepository.findUserIdsByBandIdAndStatus(
                 bandId,
                 BandMemberStatus.ACCEPTED
+        );
+    }
+
+    private MyBandProfile toMyBandProfile(BandMember bandMember) {
+        Band band = bandMember.getBand();
+        BandMemberProfile profile = bandMember.getBandMemberProfile();
+        return new MyBandProfile(
+                band.getId(),
+                profile.getId(),
+                band.getProfileImageUrl(),
+                band.getName(),
+                band.getGenreNames(),
+                band.getRegionNames(),
+                profile.getActive()
         );
     }
 }

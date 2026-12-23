@@ -27,17 +27,30 @@ import jakarta.validation.constraints.Min;
 public interface BandProfileApi {
 
     @Operation(tags = "밴드모드_내밴드(밴드 프로필)", summary = "밴드 생성",
-            description = "본인 멤버 프로필로 밴드를 생성하고 검수를 요청합니다. 같은 이름의 검수 중 밴드가 있으면 충돌이 발생합니다.",
+            description = "밴드를 생성하고 검수를 요청합니다. 장르는 1~3개, 지역은 1~2개 선택합니다. "
+                    + "오너로 활동할 멤버 프로필은 기존 프로필 id(bandMemberProfileId) 또는 새 활동명·파트(ownerProfile) 중 정확히 하나만 보냅니다. "
+                    + "ownerProfile로 보내면 같은 트랜잭션에서 멤버 프로필이 함께 생성됩니다. "
+                    + "같은 이름의 검수 중 밴드가 있으면 충돌이 발생합니다.",
             security = @SecurityRequirement(name = "bearerAuth"),
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(mediaType = "application/json",
                             schema = @Schema(implementation = BandCreateRequest.class), examples = {
-                                    @ExampleObject(name = "요청 예시", value = """
+                                    @ExampleObject(name = "기존 멤버 프로필로 생성", value = """
                                             {
                                               "name": "SAMSUNG",
-                                              "genre": "METAL",
-                                              "region": "SEOUL",
+                                              "genres": ["METAL", "HARD_ROCK"],
+                                              "regions": ["SEOUL", "GYEONGGI"],
                                               "bandMemberProfileId": 1,
+                                              "profileImageUrl": "https://bucket.s3.ap-northeast-2.amazonaws.com/band/apple.png",
+                                              "description": "저희는 락 · 서울 · 4인조 그룹입니다."
+                                            }
+                                            """),
+                                    @ExampleObject(name = "새 활동명·파트로 생성", value = """
+                                            {
+                                              "name": "SAMSUNG",
+                                              "genres": ["METAL", "HARD_ROCK"],
+                                              "regions": ["SEOUL", "GYEONGGI"],
+                                              "ownerProfile": {"nickname": "기타리스트K", "part": "GUITAR"},
                                               "profileImageUrl": "https://bucket.s3.ap-northeast-2.amazonaws.com/band/apple.png",
                                               "description": "저희는 락 · 서울 · 4인조 그룹입니다."
                                             }
@@ -53,7 +66,7 @@ public interface BandProfileApi {
                                               "status": 201,
                                               "code": "BAND201_1",
                                               "message": "밴드가 생성되었습니다.",
-                                              "result": {"id":1,"ownerId":1,"name":"SAMSUNG","genre":"METAL","region":"SEOUL","profileImageUrl":"https://bucket.s3.ap-northeast-2.amazonaws.com/band/apple.png","description":"저희는 락 · 서울 · 4인조 그룹입니다."},
+                                              "result": {"id":1,"ownerId":1,"name":"SAMSUNG","genres":["METAL","HARD_ROCK"],"regions":["SEOUL","GYEONGGI"],"profileImageUrl":"https://bucket.s3.ap-northeast-2.amazonaws.com/band/apple.png","description":"저희는 락 · 서울 · 4인조 그룹입니다."},
                                               "timeStamp": "2026-11-26 09:15:00"
                                             }
                                             """)
@@ -62,7 +75,13 @@ public interface BandProfileApi {
                     content = @Content(mediaType = "application/json",
                             schema = @Schema(implementation = ErrorResponse.class), examples = {
                                     @ExampleObject(name = "COMMON_400_2", ref = "#/components/examples/COMMON_400_2"),
-                                    @ExampleObject(name = "PROFILE400_1", ref = "#/components/examples/PROFILE400_1")
+                                    @ExampleObject(name = "PROFILE400_1", ref = "#/components/examples/PROFILE400_1"),
+                                    @ExampleObject(name = "BAND400_5", ref = "#/components/examples/BAND400_5")
+                            })),
+            @ApiResponse(responseCode = "404", description = "데이터 없음",
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(implementation = ErrorResponse.class), examples = {
+                                    @ExampleObject(name = "BAND404_4", ref = "#/components/examples/BAND404_4")
                             })),
             @ApiResponse(responseCode = "409", description = "상태 충돌",
                     content = @Content(mediaType = "application/json",
@@ -128,7 +147,7 @@ public interface BandProfileApi {
                                               "status": 200,
                                               "code": "BAND200_8",
                                               "message": "밴드 프로필을 조회했습니다.",
-                                              "result": {"bandId":1,"name":"APPLE","genre":"ALTERNATIVE_ROCK","region":"SEOUL","profileImageUrl":"https://bucket.s3.ap-northeast-2.amazonaws.com/band/apple.png","description":"락 · 서울 · 4인조","followerCount":0,"memberCount":1,"performanceCount":0},
+                                              "result": {"bandId":1,"name":"APPLE","genres":["ALTERNATIVE_ROCK"],"regions":["SEOUL"],"profileImageUrl":"https://bucket.s3.ap-northeast-2.amazonaws.com/band/apple.png","description":"락 · 서울 · 4인조","followerCount":0,"memberCount":1,"performanceCount":0},
                                               "timeStamp": "2026-11-26 09:15:00"
                                             }
                                             """)
@@ -154,8 +173,8 @@ public interface BandProfileApi {
                                     @ExampleObject(name = "요청 예시", value = """
                                             {
                                               "name": "APPLES",
-                                              "genre": "ALTERNATIVE_ROCK",
-                                              "region": "SEOUL",
+                                              "genres": ["ALTERNATIVE_ROCK", "INDIE"],
+                                              "regions": ["SEOUL"],
                                               "profileImageUrl": "https://bucket.s3.ap-northeast-2.amazonaws.com/band/apple.png",
                                               "description": "락 · 서울 · 4인조"
                                             }
@@ -176,7 +195,7 @@ public interface BandProfileApi {
                                               "status": 200,
                                               "code": "BAND200_9",
                                               "message": "밴드 프로필을 수정했습니다.",
-                                              "result": {"bandId":1,"name":"APPLEs","genre":"ALTERNATIVE_ROCK","region":"SEOUL","profileImageUrl":"https://bucket.s3.ap-northeast-2.amazonaws.com/band/apple.png","description":"락 · 서울 · 4인조","followerCount":0,"memberCount":1,"performanceCount":0},
+                                              "result": {"bandId":1,"name":"APPLEs","genres":["ALTERNATIVE_ROCK","INDIE"],"regions":["SEOUL"],"profileImageUrl":"https://bucket.s3.ap-northeast-2.amazonaws.com/band/apple.png","description":"락 · 서울 · 4인조","followerCount":0,"memberCount":1,"performanceCount":0},
                                               "timeStamp": "2026-11-26 09:15:00"
                                             }
                                             """)
@@ -207,7 +226,7 @@ public interface BandProfileApi {
     ResponseEntity<SuccessResponse<BandProfileResponse>> updateBandProfile(
             @Parameter(hidden = true) AuthMember authMember,
             @Parameter(example = "1") Long bandId,
-            BandUpdateRequest request
+            @Valid BandUpdateRequest request
     );
 
     @Operation(tags = "밴드모드_내밴드(밴드 프로필)", summary = "내 밴드 팔로워 조회",

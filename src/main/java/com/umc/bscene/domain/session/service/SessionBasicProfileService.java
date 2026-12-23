@@ -1,5 +1,7 @@
 package com.umc.bscene.domain.session.service;
 
+import org.springframework.context.ApplicationEventPublisher;
+import com.umc.bscene.global.media.event.MediaReleasedEvent;
 import com.umc.bscene.domain.auth.entity.credential.LocalCredential;
 import com.umc.bscene.domain.auth.repository.credential.LocalCredentialRepository;
 import com.umc.bscene.domain.oauth.repository.OauthAccountRepository;
@@ -28,6 +30,7 @@ public class SessionBasicProfileService {
     private final SessionBasicProfileRepository sessionBasicProfileRepository;
     private final LocalCredentialRepository localCredentialRepository;
     private final OauthAccountRepository oauthAccountRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public SessionBasicProfileResponse getProfile(Long userId) {
         User user = getUser(userId);
@@ -56,7 +59,12 @@ public class SessionBasicProfileService {
         SessionBasicProfile profile = sessionBasicProfileRepository.findByUser_Id(userId).orElse(null);
         String imageUrl = profileImageUrl.isEmpty() ? null : profileImageUrl;
         if (profile != null) {
+            String imageBefore = profile.getProfileImageUrl();
             profile.changeProfileImage(imageUrl);
+            MediaReleasedEvent released = MediaReleasedEvent.of(imageBefore, imageUrl);
+            if (!released.isEmpty()) {
+                eventPublisher.publishEvent(released);
+            }
         } else if (imageUrl != null) {
             sessionBasicProfileRepository.save(SessionBasicProfile.builder()
                     .user(user)

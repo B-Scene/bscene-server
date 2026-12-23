@@ -1,5 +1,7 @@
 package com.umc.bscene.domain.band.service;
 
+import com.umc.bscene.domain.search.event.BandChangedEvent;
+import com.umc.bscene.global.media.event.MediaReleasedEvent;
 import com.umc.bscene.domain.auth.enums.onboarding.Genre;
 import com.umc.bscene.domain.auth.enums.onboarding.Region;
 import com.umc.bscene.domain.band.dto.request.BandCreateRequest;
@@ -64,6 +66,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.util.HashSet;
+import java.util.Set;
 
 @ExtendWith(MockitoExtension.class)
 class BandServiceTest {
@@ -132,8 +136,8 @@ class BandServiceTest {
                 .id(id)
                 .owner(user(ownerId))
                 .name("밴드" + id)
-                .genre(Genre.HARD_ROCK)
-                .region(Region.SEOUL)
+                .genres(new HashSet<>(Set.of(Genre.HARD_ROCK)))
+                .regions(new HashSet<>(Set.of(Region.SEOUL)))
                 .status(BandStatus.ACCEPTED)
                 .build();
     }
@@ -152,7 +156,7 @@ class BandServiceTest {
 
     @Test
     void createBand_밴드명이_중복이면_예외() {
-        BandCreateRequest request = new BandCreateRequest("밴드명", Genre.HARD_ROCK, Region.SEOUL, 100L, null, null);
+        BandCreateRequest request = new BandCreateRequest("밴드명", List.of(Genre.HARD_ROCK), List.of(Region.SEOUL), 100L, null, null, null);
         when(bandRepository.existsByNameAndStatus("밴드명", BandStatus.PENDING)).thenReturn(true);
 
         BandException exception = assertThrows(BandException.class, () -> service.createBand(OWNER_ID, request));
@@ -163,7 +167,7 @@ class BandServiceTest {
 
     @Test
     void createBand_본인_소유가_아닌_프로필이면_예외() {
-        BandCreateRequest request = new BandCreateRequest("밴드명", Genre.HARD_ROCK, Region.SEOUL, 100L, null, null);
+        BandCreateRequest request = new BandCreateRequest("밴드명", List.of(Genre.HARD_ROCK), List.of(Region.SEOUL), 100L, null, null, null);
         when(bandRepository.existsByNameAndStatus("밴드명", BandStatus.PENDING)).thenReturn(false);
         when(bandMemberProfileRepository.findById(100L)).thenReturn(Optional.of(profile(100L, 999L)));
 
@@ -174,7 +178,7 @@ class BandServiceTest {
 
     @Test
     void createBand_프로필_자체가_존재하지_않으면_예외() {
-        BandCreateRequest request = new BandCreateRequest("밴드명", Genre.HARD_ROCK, Region.SEOUL, 100L, null, null);
+        BandCreateRequest request = new BandCreateRequest("밴드명", List.of(Genre.HARD_ROCK), List.of(Region.SEOUL), 100L, null, null, null);
         when(bandRepository.existsByNameAndStatus("밴드명", BandStatus.PENDING)).thenReturn(false);
         when(bandMemberProfileRepository.findById(100L)).thenReturn(Optional.empty());
 
@@ -185,7 +189,7 @@ class BandServiceTest {
 
     @Test
     void createBand_성공시_오너로_밴드멤버가_ACCEPTED_상태로_생성된다() {
-        BandCreateRequest request = new BandCreateRequest("밴드명", Genre.HARD_ROCK, Region.SEOUL, 100L, null, null);
+        BandCreateRequest request = new BandCreateRequest("밴드명", List.of(Genre.HARD_ROCK), List.of(Region.SEOUL), 100L, null, null, null);
         when(bandRepository.existsByNameAndStatus("밴드명", BandStatus.PENDING)).thenReturn(false);
         when(bandMemberProfileRepository.findById(100L)).thenReturn(Optional.of(profile(100L, OWNER_ID)));
         when(userRepository.getReferenceById(OWNER_ID)).thenReturn(user(OWNER_ID));
@@ -205,6 +209,67 @@ class BandServiceTest {
                         && creationRequest.getBandName().equals("밴드명")
         ));
         verify(eventPublisher, never()).publishEvent(any(Object.class));
+    }
+
+    @Test
+    void createBand_장르와_지역을_여러개_저장한다() {
+        BandCreateRequest request = new BandCreateRequest("밴드명",
+                List.of(Genre.HARD_ROCK, Genre.METAL, Genre.HARD_ROCK), List.of(Region.GYEONGGI, Region.SEOUL),
+                100L, null, null, null);
+        when(bandRepository.existsByNameAndStatus("밴드명", BandStatus.PENDING)).thenReturn(false);
+        when(bandMemberProfileRepository.findById(100L)).thenReturn(Optional.of(profile(100L, OWNER_ID)));
+        when(userRepository.getReferenceById(OWNER_ID)).thenReturn(user(OWNER_ID));
+        when(bandRepository.save(any(Band.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        BandResponse response = service.createBand(OWNER_ID, request);
+
+        // 중복은 제거되고 enum 선언 순서로 정렬돼 응답된다
+        assertEquals(List.of(Genre.METAL, Genre.HARD_ROCK), response.genres());
+        assertEquals(List.of(Region.SEOUL, Region.GYEONGGI), response.regions());
+    }
+
+    @Test
+    void createBand_새_활동명과_파트를_보내면_오너_프로필을_함께_생성한다() {
+        BandMemberProfileCreateRequest ownerProfile = new BandMemberProfileCreateRequest("기타리스트K", Part.GUITAR);
+        BandCreateRequest request = new BandCreateRequest("밴드명", List.of(Genre.INDIE), List.of(Region.SEOUL),
+                null, ownerProfile, null, null);
+        BandMemberProfile created = profile(200L, OWNER_ID);
+        when(bandRepository.existsByNameAndStatus("밴드명", BandStatus.PENDING)).thenReturn(false);
+        when(bandMemberProfileService.createProfileEntity(OWNER_ID, ownerProfile)).thenReturn(created);
+        when(userRepository.getReferenceById(OWNER_ID)).thenReturn(user(OWNER_ID));
+        when(bandRepository.save(any(Band.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.createBand(OWNER_ID, request);
+
+        verify(bandMemberProfileRepository, never()).findById(any());
+        verify(bandMemberRepository).save(argThat(member ->
+                member.getBandMemberProfile() == created && member.getStatus() == BandMemberStatus.ACCEPTED
+        ));
+    }
+
+    @Test
+    void createBand_기존_프로필과_새_프로필을_모두_보내면_예외() {
+        BandCreateRequest request = new BandCreateRequest("밴드명", List.of(Genre.INDIE), List.of(Region.SEOUL),
+                100L, new BandMemberProfileCreateRequest("닉네임", Part.GUITAR), null, null);
+        when(bandRepository.existsByNameAndStatus("밴드명", BandStatus.PENDING)).thenReturn(false);
+
+        BandException exception = assertThrows(BandException.class, () -> service.createBand(OWNER_ID, request));
+
+        assertEquals(BandErrorCode.INVALID_OWNER_PROFILE_INPUT, exception.getBaseResponseCode());
+        verify(bandRepository, never()).save(any());
+        verify(bandMemberProfileService, never()).createProfileEntity(any(), any());
+    }
+
+    @Test
+    void createBand_기존_프로필과_새_프로필을_모두_보내지_않으면_예외() {
+        BandCreateRequest request = new BandCreateRequest("밴드명", List.of(Genre.INDIE), List.of(Region.SEOUL),
+                null, null, null, null);
+        when(bandRepository.existsByNameAndStatus("밴드명", BandStatus.PENDING)).thenReturn(false);
+
+        BandException exception = assertThrows(BandException.class, () -> service.createBand(OWNER_ID, request));
+
+        assertEquals(BandErrorCode.INVALID_OWNER_PROFILE_INPUT, exception.getBaseResponseCode());
+        verify(bandRepository, never()).save(any());
     }
 
     // ---------- checkBandName ----------
@@ -859,8 +924,8 @@ class BandServiceTest {
                 .id(BAND_ID)
                 .owner(user(OWNER_ID))
                 .name("밴드" + BAND_ID)
-                .genre(Genre.HARD_ROCK)
-                .region(Region.SEOUL)
+                .genres(new HashSet<>(Set.of(Genre.HARD_ROCK)))
+                .regions(new HashSet<>(Set.of(Region.SEOUL)))
                 .profileImageUrl("https://example.com/old-image.jpg")
                 .build();
         when(bandRepository.findById(BAND_ID))
@@ -890,7 +955,9 @@ class BandServiceTest {
 
         assertNull(band.getProfileImageUrl());
         assertNull(response.profileImageUrl());
-        verify(eventPublisher).publishEvent(any(Object.class));
+        // 지운 이미지는 삭제 후보로 넘기고, 검색 색인 이벤트도 그대로 발행한다
+        verify(eventPublisher).publishEvent(new MediaReleasedEvent(List.of("https://example.com/old-image.jpg")));
+        verify(eventPublisher).publishEvent(any(BandChangedEvent.class));
     }
 
     @Test

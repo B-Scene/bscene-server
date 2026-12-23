@@ -4,18 +4,15 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.umc.bscene.domain.session.entity.SessionRecruitment;
 import com.umc.bscene.domain.session.entity.SessionRecruitmentView;
 import com.umc.bscene.domain.session.enums.Part;
-import com.umc.bscene.domain.auth.enums.onboarding.Genre;
-import com.umc.bscene.domain.session.converter.SessionGenreFormat;
-import com.umc.bscene.domain.session.converter.SessionRegionFormat;
 import com.umc.bscene.domain.session.enums.SkillLevel;
-import com.umc.bscene.domain.auth.enums.onboarding.Region;
 
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 
 @JsonPropertyOrder({
         "viewId", "sessionRecruitmentId", "dDay", "isClosed", "isInterested",
-        "recruitmentTitle", "bandName", "bandGenre", "bandRegion",
+        "recruitmentTitle", "bandName", "bandGenres", "bandRegions",
         "postedAgo", "summary", "part", "skillLevel"
 })
 public record RecentRecruitmentItemResponse(
@@ -26,8 +23,8 @@ public record RecentRecruitmentItemResponse(
         boolean isInterested,
         String recruitmentTitle,
         String bandName,
-        @SessionGenreFormat Genre bandGenre,
-        @SessionRegionFormat Region bandRegion,
+        List<String> bandGenres,      // 밴드 장르 한글명 목록
+        List<String> bandRegions,     // 밴드 지역 한글명 목록
         long postedAgo,
         String summary,
         Part part,
@@ -49,8 +46,8 @@ public record RecentRecruitmentItemResponse(
                 isInterested,
                 recruitment.getRecruitmentTitle(),
                 recruitment.getBand().getName(),
-                recruitment.getBand().getGenre(),
-                recruitment.getBand().getRegion(),
+                recruitment.getBand().getGenreNames(),
+                recruitment.getBand().getRegionNames(),
                 Math.max(0, ChronoUnit.DAYS.between(
                         recruitment.getCreatedAt().toLocalDate(),
                         LocalDateTime.now().toLocalDate()

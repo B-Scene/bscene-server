@@ -73,7 +73,8 @@ public class PostCommentService {
     // 댓글 작성 : 팬모드는 팬 명의, 밴드모드는 게시물 밴드의 멤버 프로필 명의로 저장
     @Transactional
     public PostCommentResponse createComment(Long userId, Long postId, PostCommentRequest request) {
-        Post post = getPost(postId);
+        // 진행 중인 게시물 삭제가 끝날 때까지 기다린다 (삭제됐으면 404)
+        Post post = lockPost(postId);
         User user = userRepository.getReferenceById(userId);
 
         PostComment comment = postCommentRepository.save(PostComment.builder()
@@ -123,10 +124,17 @@ public class PostCommentService {
     // 댓글 삭제 (본인 댓글만)
     @Transactional
     public PostCommentResponse deleteComment(Long userId, Long postId, Long commentId) {
+        // 게시물 삭제(댓글 연쇄 삭제)와 겹쳐 같은 댓글을 두 번 지우지 않도록 게시물을 먼저 잠근다
+        lockPost(postId);
         PostComment comment = getOwnComment(userId, postId, commentId);
         postCommentRepository.delete(comment);
 
         return PostCommentResponse.deleted(commentId);
+    }
+
+    private Post lockPost(Long postId) {
+        return postRepository.findByIdForUpdate(postId)
+                .orElseThrow(() -> new PostException(PostErrorCode.POST_NOT_FOUND));
     }
 
     private Post getPost(Long postId) {

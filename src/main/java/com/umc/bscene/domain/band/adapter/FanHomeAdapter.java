@@ -6,6 +6,8 @@ import com.umc.bscene.domain.fanhome.port.BandPort;
 import lombok.RequiredArgsConstructor;
 
 import java.util.List;
+import com.umc.bscene.domain.auth.enums.onboarding.Genre;
+import com.umc.bscene.domain.auth.enums.onboarding.Region;
 
 /**
  * 팬홈의 BandPort를 band 도메인이 구현하는 어댑터.
@@ -23,8 +25,8 @@ public class FanHomeAdapter implements BandPort {
                 .map(band -> new RecommendedBandItem(
                         band.bandId(),
                         band.name(),
-                        band.genre().getName(),
-                        band.region().getName(),
+                        band.genres().stream().map(Genre::getName).toList(),
+                        band.regions().stream().map(Region::getName).toList(),
                         band.profileImageUrl()
                 ))
                 .toList();

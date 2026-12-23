@@ -7,6 +7,7 @@ import com.umc.bscene.domain.auth.enums.onboarding.Region;
 import com.umc.bscene.domain.session.converter.SessionRegionFormat;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Getter
 @Builder
@@ -31,8 +32,8 @@ import java.time.LocalDateTime;
         "bandId",
         "bandName",
         "bandProfileImageUrl",
-        "bandGenre",
-        "bandRegion"
+        "bandGenres",
+        "bandRegions"
 })
 public class SessionRecruitmentDetailResponse {
 
@@ -57,6 +58,6 @@ public class SessionRecruitmentDetailResponse {
     private Long bandId;
     private String bandName;
     private String bandProfileImageUrl;
-    private String bandGenre;
-    private String bandRegion;
+    private List<String> bandGenres;
+    private List<String> bandRegions;
 }

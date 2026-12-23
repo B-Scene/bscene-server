@@ -4,8 +4,8 @@ package com.umc.bscene.domain.band.dto;
 public record BandVerifyMessage(
         Long requestId,
         String bandName,
-        String genre,
-        String region,
+        String genres,      // 한글명 쉼표 구분, 예: "메탈, 하드록"
+        String regions,
         String description,
         String profileImageUrl
 ) {

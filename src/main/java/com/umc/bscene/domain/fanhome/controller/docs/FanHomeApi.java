@@ -45,8 +45,8 @@ public interface FanHomeApi {
                                           {
                                             "bandId": 10,
                                             "name": "wave to earth",
-                                            "genre": "인디",
-                                            "region": "서울",
+                                            "genres": ["인디"],
+                                            "regions": ["서울"],
                                             "profileImageUrl": "https://cdn.bscene.com/band/wave.png"
                                           }
                                         ],
@@ -79,8 +79,8 @@ public interface FanHomeApi {
                                             "bandId": 5,
                                             "bandName": "WAVY",
                                             "bandProfileImageUrl": "https://cdn.bscene.com/band/wavy.png",
-                                            "genre": "인디",
-                                            "region": "서울",
+                                            "genres": ["인디"],
+                                            "regions": ["서울"],
                                             "postId": 100,
                                             "type": "PHOTO",
                                             "imageUrl": "https://cdn.bscene.com/post/wavy_live.png",
@@ -98,8 +98,8 @@ public interface FanHomeApi {
                                           {
                                             "bandId": 10,
                                             "name": "wave to earth",
-                                            "genre": "인디",
-                                            "region": "서울",
+                                            "genres": ["인디"],
+                                            "regions": ["서울"],
                                             "profileImageUrl": "https://cdn.bscene.com/band/wave.png"
                                           }
                                         ],
@@ -132,8 +132,8 @@ public interface FanHomeApi {
                                             "bandId": 5,
                                             "bandName": "WAVY",
                                             "bandProfileImageUrl": "https://cdn.bscene.com/band/wavy.png",
-                                            "genre": "인디",
-                                            "region": "서울",
+                                            "genres": ["인디"],
+                                            "regions": ["서울"],
                                             "postId": 100,
                                             "type": "PHOTO",
                                             "imageUrl": "https://cdn.bscene.com/post/wavy_live.png",
@@ -150,8 +150,8 @@ public interface FanHomeApi {
                                             "bandId": 6,
                                             "bandName": "DAYBREAK",
                                             "bandProfileImageUrl": "https://cdn.bscene.com/band/daybreak.png",
-                                            "genre": "하드록",
-                                            "region": "서울",
+                                            "genres": ["하드록"],
+                                            "regions": ["서울"],
                                             "postId": 101,
                                             "type": "TEXT",
                                             "imageUrl": null,
@@ -169,8 +169,8 @@ public interface FanHomeApi {
                                           {
                                             "bandId": 10,
                                             "name": "wave to earth",
-                                            "genre": "인디",
-                                            "region": "서울",
+                                            "genres": ["인디"],
+                                            "regions": ["서울"],
                                             "profileImageUrl": "https://cdn.bscene.com/band/wave.png"
                                           }
                                         ],
@@ -212,8 +212,8 @@ public interface FanHomeApi {
                                             "bandId": 5,
                                             "bandName": "WAVY",
                                             "bandProfileImageUrl": "https://cdn.bscene.com/band/wavy.png",
-                                            "genre": "하드록",
-                                            "region": "서울",
+                                            "genres": ["하드록"],
+                                            "regions": ["서울"],
                                             "postId": 100,
                                             "type": "PHOTO",
                                             "mediaUrls": [
@@ -233,8 +233,8 @@ public interface FanHomeApi {
                                             "bandId": 6,
                                             "bandName": "DAYBREAK",
                                             "bandProfileImageUrl": "https://cdn.bscene.com/band/daybreak.png",
-                                            "genre": "인디",
-                                            "region": "경기",
+                                            "genres": ["인디"],
+                                            "regions": ["경기"],
                                             "postId": 95,
                                             "type": "VIDEO",
                                             "mediaUrls": [
