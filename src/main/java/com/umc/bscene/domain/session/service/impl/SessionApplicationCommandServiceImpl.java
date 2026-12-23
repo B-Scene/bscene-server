@@ -235,7 +235,7 @@ public class SessionApplicationCommandServiceImpl implements SessionApplicationC
             Long sessionApplicationId
     ) {
         SessionRecruitment recruitment = sessionRecruitmentRepository
-                .findBySessionRecruitmentIdAndDeletedAtIsNull(sessionRecruitmentId)
+                .findForSubmission(sessionRecruitmentId)
                 .orElseThrow(() -> new SessionApplicationException(
                         SessionErrorCode.SESSION_RECRUITMENT_NOT_FOUND
                 ));
@@ -265,9 +265,9 @@ public class SessionApplicationCommandServiceImpl implements SessionApplicationC
                 ));
 
         if (submissionRepository
-                .existsBySessionRecruitment_SessionRecruitmentIdAndSessionApplication_SessionApplicationIdAndStatusNot(
+                .existsBySessionRecruitment_SessionRecruitmentIdAndSessionApplication_UserIdAndStatusNot(
                         sessionRecruitmentId,
-                        sessionApplicationId,
+                        userId,
                         ApplicationStatus.CANCELED
                 )) {
             throw new SessionApplicationException(

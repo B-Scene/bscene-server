@@ -60,11 +60,15 @@ public class UserAdapter implements BandPort {
     @Transactional
     public Long registerSessionMember(Long bandId, User applicant, String nickname, Part part) {
 
-        // (bandId, userId) 유니크 제약 - 이미 소속(정회원/세션)이면 중복 등록하지 않음
-        if (bandMemberRepository.existsByBand_IdAndUser_Id(bandId, applicant.getId())) {
-            return null;
+        BandMember existing = bandMemberRepository.findForSessionRegistration(bandId, applicant.getId())
+                .orElse(null);
+        if (existing != null && existing.getStatus() == BandMemberStatus.ACCEPTED) {
+            BandMemberProfile profile = existing.getBandMemberProfile();
+            if (profile == null) {
+                throw new BandException(BandErrorCode.BAND_MEMBER_PROFILE_NOT_FOUND);
+            }
+            return profile.getId();
         }
-
         Band band = bandRepository.findById(bandId)
                 .orElseThrow(() -> new BandException(BandErrorCode.BAND_NOT_FOUND));
 
@@ -75,14 +79,17 @@ public class UserAdapter implements BandPort {
                 .user(applicant)
                 .build());
 
-        bandMemberRepository.save(BandMember.builder()
-                .band(band)
-                .user(applicant)
-                .bandMemberProfile(profile)
-                .status(BandMemberStatus.ACCEPTED)
-                .memberType(BandMemberType.SESSION)
-                .build());
-
+        if (existing != null) {
+            existing.acceptAsSession(profile);
+        } else {
+            bandMemberRepository.save(BandMember.builder()
+                    .band(band)
+                    .user(applicant)
+                    .bandMemberProfile(profile)
+                    .status(BandMemberStatus.ACCEPTED)
+                    .memberType(BandMemberType.SESSION)
+                    .build());
+        }
         return profile.getId();
     }
 
