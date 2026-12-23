@@ -7,6 +7,7 @@ import com.umc.bscene.domain.post.dto.response.PostCommentListResponse;
 import com.umc.bscene.domain.post.dto.response.PostCommentResponse;
 import com.umc.bscene.domain.post.dto.response.PostDetailResponse;
 import com.umc.bscene.domain.post.dto.response.PostLikeResponse;
+import com.umc.bscene.domain.report.dto.response.ContentReportResponse;
 import com.umc.bscene.domain.search.dto.response.ExploreSearchResponse;
 import com.umc.bscene.domain.search.dto.response.RecentSearchListResponse;
 
@@ -20,6 +21,9 @@ public final class ExploreApiResponseSchemas {
     }
 
     public abstract static class BandRecommendResponseEnvelope extends SwaggerResponseEnvelope<BandRecommendResponse> {
+    }
+
+    public abstract static class ContentReportResponseEnvelope extends SwaggerResponseEnvelope<ContentReportResponse> {
     }
 
     public abstract static class ExploreSearchResponseEnvelope extends SwaggerResponseEnvelope<ExploreSearchResponse> {
