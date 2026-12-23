@@ -136,7 +136,8 @@ services:
       - MTX_WEBRTCADDITIONALHOSTS=${SERVER_HOST}
       - TZ=Asia/Seoul
     ports:
-      - "8189:8189/udp"
+      - "8189:8189/udp"  # WebRTC ICE (기본 경로)
+      - "8189:8189/tcp"  # WebRTC ICE-TCP (UDP 차단 망 대체 경로). mediamtx가 이 번호를 그대로 광고하므로 호스트·컨테이너 포트 동일 유지
       - "8889"
       - "8888"  # nginx HLS proxy
     expose:
