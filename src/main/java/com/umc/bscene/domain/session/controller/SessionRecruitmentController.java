@@ -1,5 +1,7 @@
 package com.umc.bscene.domain.session.controller;
 
+import java.util.Arrays;
+import com.umc.bscene.global.util.DuplicateSubmissionGuard;
 import com.umc.bscene.domain.session.controller.docs.SessionRecruitmentApi;
 import com.umc.bscene.domain.session.controller.docs.MyRecruitmentApi;
 import com.umc.bscene.domain.session.dto.recruitment.request.SessionRecruitmentCreateRequest;
@@ -45,6 +47,7 @@ public class SessionRecruitmentController implements MyRecruitmentApi, SessionRe
     private final SessionRecruitmentInterestService sessionRecruitmentInterestService;
     private final SessionRecruitmentQueryService sessionRecruitmentQueryService;
     private final SessionRecruitmentSearchKeywordService searchKeywordService;
+    private final DuplicateSubmissionGuard duplicateSubmissionGuard;
 
     @GetMapping("/search-history")
     public SuccessResponse<List<RecruitmentSearchKeywordResponse>> getSearchHistory(
@@ -74,8 +77,14 @@ public class SessionRecruitmentController implements MyRecruitmentApi, SessionRe
     ) {
         Long userId = authMember.getUser().getId();
 
-        SessionRecruitmentCreateResponse response =
-                sessionRecruitmentCommandService.createSessionRecruitment(userId, request);
+        // 같은 밴드에 같은 내용을 연달아 등록하면 409 (요청 DTO가 record가 아니라 비교할 값을 직접 나열)
+        SessionRecruitmentCreateResponse response = duplicateSubmissionGuard.execute(
+                "session-recruitment", userId,
+                Arrays.asList(request.getBandMemberId(), request.getRecruitmentTitle(), request.getSummary(),
+                        request.getContent(), request.getPart(), request.getSkillLevel(), request.getGenre(),
+                        request.getRegion(), request.getPracticeSchedule(), request.getPracticePlace(),
+                        request.getDeadlineAt(), request.getQualification()),
+                () -> sessionRecruitmentCommandService.createSessionRecruitment(userId, request));
 
         return SuccessResponse.of(
                 response,

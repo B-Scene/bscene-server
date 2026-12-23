@@ -64,7 +64,7 @@ class FanHomeServiceTest {
     }
 
     private RecommendedBandItem recommendedBand(Long id) {
-        return new RecommendedBandItem(id, "밴드", "인디", "서울", null);
+        return new RecommendedBandItem(id, "밴드", List.of("인디"), List.of("서울"), null);
     }
 
     // ---------- getFanHome ----------

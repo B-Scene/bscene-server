@@ -88,8 +88,8 @@ public class DiscordVerifyAdapter implements DiscordVerifyPort {
                 .setAuthor("밴드 생성 요청")
                 .setDescription("**" + message.bandName() + "**이(가) 밴드 생성을 요청했습니다.")
                 .setColor(EMBED_COLOR)
-                .addField("장르", message.genre(), true)
-                .addField("지역", message.region(), true)
+                .addField("장르", message.genres(), true)
+                .addField("지역", message.regions(), true)
                 .addField("소개", blankFallback(message.description()), false)
                 .setFooter("요청 ID: " + message.requestId());
 

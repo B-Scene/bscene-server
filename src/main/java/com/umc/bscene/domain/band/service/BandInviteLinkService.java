@@ -1,5 +1,6 @@
 package com.umc.bscene.domain.band.service;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import com.umc.bscene.domain.band.dto.response.BandInviteLinkDetailResponse;
 import com.umc.bscene.domain.band.dto.response.BandInviteLinkEntryResponse;
 import com.umc.bscene.domain.band.dto.response.BandInviteLinkResponse;
@@ -40,7 +41,9 @@ public class BandInviteLinkService {
             Long bandId,
             BandMemberType memberType
     ) {
-        Band band = bandRepository.findById(bandId)
+        // 동시에 발급해도 링크가 하나만 만들어지도록 밴드 행을 잠가 줄 세운다.
+        // 두 번째 요청은 첫 요청이 커밋한 링크를 그대로 받는다 (예전에는 유니크 제약 위반으로 500)
+        Band band = bandRepository.findByIdForUpdate(bandId)
                 .orElseThrow(() ->
                         new BandException(BandErrorCode.BAND_NOT_FOUND)
                 );
@@ -80,8 +83,13 @@ public class BandInviteLinkService {
                 .memberType(inviteLink.getMemberType())
                 .build();
 
-        BandMember savedBandMember =
-                bandMemberRepository.save(bandMember);
+        BandMember savedBandMember;
+        try {
+            savedBandMember = bandMemberRepository.save(bandMember);
+        } catch (DataIntegrityViolationException e) {
+            // 같은 사용자의 동시 요청이 위 중복 체크를 둘 다 통과한 경우: (밴드, 사용자) 유니크가 막은 것 → 500 대신 409
+            throw new BandException(BandErrorCode.ALREADY_BAND_MEMBER);
+        }
 
         return BandInviteLinkEntryResponse.from(
                 savedBandMember

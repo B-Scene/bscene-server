@@ -49,6 +49,7 @@ class LiveChatWebSocketHandlerTest {
     @Mock AudioStreamRepository audioStreamRepository;
     @Mock BandRepository bandRepository;
     @Mock BandMemberRepository bandMemberRepository;
+    @Mock com.umc.bscene.domain.chat.moderation.ChatModerationService moderationService;
     @Mock WebSocketSession session;
     @Mock User user;
     @Mock FanProfile fanProfile;
@@ -58,13 +59,30 @@ class LiveChatWebSocketHandlerTest {
     private LiveChatWebSocketHandler handler;
     private ObjectMapper objectMapper;
 
+    @Test
+    void moderationFailureIsOnlySentToOriginatingSessionAndNeverBroadcast() throws Exception {
+        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+        org.mockito.Mockito.doThrow(new com.umc.bscene.domain.chat.moderation.ChatModerationException(
+                com.umc.bscene.domain.chat.enums.code.error.ChatErrorCode.MESSAGE_RATE_LIMITED, 600L))
+                .when(moderationService).check(
+                        com.umc.bscene.domain.chat.moderation.ChatModerationService.Channel.LIVE,
+                        LIVE_ID, USER_ID, "message");
+        sendMessage();
+        JsonNode error = captureSessionFrame();
+        assertEquals("CHAT429_1", error.get("data").get("code").asText());
+        assertEquals(600, error.get("data").get("retryAfterSeconds").asInt());
+        org.mockito.Mockito.verify(sessionRegistry, org.mockito.Mockito.never())
+                .broadcastExcept(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+        org.mockito.Mockito.verifyNoInteractions(userBlockRepository, reportHistoryRepository);
+    }
+
     @BeforeEach
     void setUp() {
         objectMapper = new ObjectMapper();
         handler = new LiveChatWebSocketHandler(
                 sessionRegistry, userRepository, userBlockRepository,
                 reportHistoryRepository, fanProfileRepository, audioStreamRepository,
-                bandRepository, bandMemberRepository);
+                bandRepository, bandMemberRepository, moderationService);
         when(session.getAttributes()).thenReturn(Map.of(
                 LiveChatWebSocketHandshakeInterceptor.USER_ID_ATTRIBUTE, USER_ID,
                 LiveChatWebSocketHandshakeInterceptor.LIVE_ID_ATTRIBUTE, LIVE_ID));

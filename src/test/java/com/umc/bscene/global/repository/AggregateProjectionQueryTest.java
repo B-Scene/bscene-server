@@ -49,6 +49,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -226,8 +227,8 @@ class AggregateProjectionQueryTest {
         return bandRepository.save(Band.builder()
                 .owner(owner)
                 .name("밴드" + name)
-                .genre(genre)
-                .region(Region.SEOUL)
+                .genres(Set.of(genre))
+                .regions(Set.of(Region.SEOUL))
                 .status(status)
                 .build());
     }

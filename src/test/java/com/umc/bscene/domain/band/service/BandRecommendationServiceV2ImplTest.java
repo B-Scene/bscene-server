@@ -43,6 +43,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.util.HashSet;
 
 @ExtendWith(MockitoExtension.class)
 class BandRecommendationServiceV2ImplTest {
@@ -92,7 +93,7 @@ class BandRecommendationServiceV2ImplTest {
     }
 
     private Band band(Long id, Genre genre, Region region) {
-        return Band.builder().id(id).name("밴드" + id).genre(genre).region(region).build();
+        return Band.builder().id(id).name("밴드" + id).genres(new HashSet<>(Set.of(genre))).regions(new HashSet<>(Set.of(region))).build();
     }
 
     private BandSimilarity similarity(Band band, Band similarBand, double score) {

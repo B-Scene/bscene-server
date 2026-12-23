@@ -1,5 +1,7 @@
 package com.umc.bscene.domain.band.repository;
 
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
 import com.umc.bscene.domain.band.annotation.IncludesPendingBands;
 import com.umc.bscene.domain.auth.enums.onboarding.Genre;
 import com.umc.bscene.domain.auth.enums.onboarding.Region;
@@ -38,18 +40,20 @@ public interface BandRepository extends JpaRepository<Band, Long> {
 
     // 밴드 추천 후보군 조회 : 선호 장르가 일치하는 검수 통과 밴드
     @Query("""
-select b
+select distinct b
 from Band b
-where b.genre in :genres
+join b.genres g
+where g in :genres
     and b.status = com.umc.bscene.domain.band.enums.BandStatus.ACCEPTED
 """)
     List<Band> findByGenreIn(@Param("genres") Collection<Genre> genres);
 
     // 밴드 추천 후보군 조회 : 선호 지역이 일치하는 검수 통과 밴드
     @Query("""
-select b
+select distinct b
 from Band b
-where b.region in :regions
+join b.regions r
+where r in :regions
     and b.status = com.umc.bscene.domain.band.enums.BandStatus.ACCEPTED
 """)
     List<Band> findByRegionIn(@Param("regions") Collection<Region> regions);
@@ -84,4 +88,10 @@ order by bm.id asc
     // 회원 탈퇴 시 오너 권한 처리 대상 밴드
     @IncludesPendingBands(reason = "회원 탈퇴의 오너 권한 처리 - 검수 중(PENDING)인 자기 밴드도 정리해야 한다")
     List<Band> findAllByOwner_Id(Long ownerId);
+
+    // 초대 링크 발급처럼 밴드 단위로 한 번에 하나만 처리해야 하는 작업을 줄 세운다 (SELECT ... FOR UPDATE)
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT b FROM Band b WHERE b.id = :id")
+    @IncludesPendingBands(reason = "관리 권한 확인 전 잠금용 조회 - 결과를 외부에 노출하지 않는다")
+    Optional<Band> findByIdForUpdate(@Param("id") Long id);
 }

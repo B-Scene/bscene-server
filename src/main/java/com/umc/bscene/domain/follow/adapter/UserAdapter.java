@@ -67,8 +67,8 @@ public class UserAdapter implements FollowPort {
         return new FollowedBandItem(
                 band.getId(),
                 band.getName(),
-                band.getGenre(),
-                band.getRegion(),
+                band.getGenres(),
+                band.getRegions(),
                 band.getProfileImageUrl(),
                 followerCounts.getOrDefault(band.getId(), 0L)
         );
