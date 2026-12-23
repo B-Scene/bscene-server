@@ -3,7 +3,10 @@
 
 동작 방식
 - MediaMTX Control API(v3/paths/list)를 폴링해 ready 상태의 멤버 path({mainPath}-m{n})를 메인 path별로 그루핑
-- 메인 path마다 gst-launch 파이프라인(서브프로세스) 1개: rtspsrc x n -> decodebin -> audiomixer -> opusenc -> rtspclientsink
+- 메인 path마다 gst-launch 파이프라인(서브프로세스) 1개: rtspsrc x n -> decodebin -> audiomixer -> avenc_aac -> rtspclientsink
+- 출력 코덱은 AAC-LC(48kHz 스테레오). 청취자 LL-HLS와 다시보기 녹화(fmp4)가 모두 메인 path 트랙을 그대로 쓰는데,
+  iOS AVPlayer는 HLS에서 Opus를 지원하지 않기 때문. 메인 path는 WebRTC(WHEP)로 읽지 않으므로 AAC여도 무방하다
+  (진행자끼리는 멤버 path의 Opus 원본을 WHEP으로 직접 듣는다)
 - 멤버 입퇴장으로 입력 구성이 바뀌면 새 파이프라인을 먼저 띄운 뒤 기존 것을 정리한다(make-before-break).
   새 파이프라인의 publish가 기존 RTSP 세션을 대체(MediaMTX overridePublisher)하므로 메인 path 공백이 없고,
   대체당한 구 파이프라인은 sink 에러로 스스로 종료된다 (안 죽으면 시한 후 강제 종료)
@@ -40,6 +43,16 @@ DRAIN_TIMEOUT_SEC = float(os.environ.get("DRAIN_TIMEOUT_SEC", "10"))
 # StreamServiceImpl.MEMBER_PATH_PATTERN과 동일한 규약: {UUID}-m{streamMemberId}
 MEMBER_PATH = re.compile(r"^([0-9a-f\-]{36})-m\d+$")
 
+# 메인 path 출력 비트레이트(AAC-LC 48kHz 스테레오). 밴드 라이브(음악) 기준 128kbps.
+# AAC-LC는 같은 체감 품질에 Opus보다 비트레이트가 더 필요해 기존 Opus 96kbps보다 높였고,
+# Apple HLS 예제 스트림의 AAC-LC 스테레오 렌디션(160kbps)보다는 낮게 잡았다. 청취자당 약 +32kbps
+AAC_BITRATE = int(os.environ.get("AAC_BITRATE", "128000"))
+
+# rtspclientsink는 AAC용 RTP payloader를 랭크로 자동 선택하는데, rtpmp4apay(MP4A-LATM)와 rtpmp4gpay(MPEG4-GENERIC)가
+# 같은 랭크라 이름순으로 LATM이 뽑힌다. MediaMTX(1.19.2)는 GStreamer가 보내는 LATM을 HLS 먹서·녹화에서
+# "unsupported frameLengthType"으로 처리하지 못하므로, MPEG4-GENERIC이 선택되도록 랭크를 올린다
+GST_ENV = dict(os.environ, GST_PLUGIN_FEATURE_RANK="rtpmp4gpay:PRIMARY")
+
 # main_path -> {"members": frozenset[str], "proc": subprocess.Popen, "started": float}
 pipelines = {}
 # main_path -> 마지막 시작 시각 (크래시 루프 백오프)
@@ -69,7 +82,7 @@ def build_command(main_path, member_paths):
         "!", "audioconvert",
         "!", "audioresample",
         "!", "audio/x-raw,rate=48000,channels=2",
-        "!", "opusenc", "bitrate=96000",
+        "!", "avenc_aac", "bitrate=" + str(AAC_BITRATE),
         "!", "rtspclientsink", "location=" + rtsp_url(main_path), "protocols=tcp",
     ]
     # 입력 순서를 고정해 같은 구성이면 같은 커맨드가 되도록 정렬
@@ -85,7 +98,7 @@ def build_command(main_path, member_paths):
 
 
 def start_pipeline(main_path, members, now):
-    proc = subprocess.Popen(build_command(main_path, members))
+    proc = subprocess.Popen(build_command(main_path, members), env=GST_ENV)
     pipelines[main_path] = {"members": frozenset(members), "proc": proc, "started": now}
     last_start[main_path] = now
     print("믹서 시작 main=%s inputs=%d" % (main_path, len(members)))

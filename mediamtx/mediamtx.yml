@@ -54,7 +54,8 @@ paths:
     record: no
 
   all_others:
-    # 다시보기용 녹화. WebRTC(Opus) 오디오를 fmp4(.mp4)로 저장
+    # 다시보기용 녹화. 믹서가 RTSP로 되돌려 넣는 메인 path의 AAC-LC 오디오를 fmp4(.mp4)로 저장
+    # (iOS AVPlayer 호환을 위해 믹서 출력이 Opus→AAC로 바뀌었음. 전환 이전 녹화본은 Opus 그대로 남는다)
     record: yes
     recordPath: /recordings/%path/%Y-%m-%d_%H-%M-%S-%f
     recordFormat: fmp4
