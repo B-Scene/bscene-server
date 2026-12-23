@@ -9,8 +9,6 @@ import java.time.LocalDateTime;
 
 @Entity
 @Getter
-@Builder
-@AllArgsConstructor(access = AccessLevel.PRIVATE)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(
         name = "LiveAlarm",
@@ -38,6 +36,14 @@ public class LiveAlarm extends BaseEntity {
     // 예정 라이브 리마인드 발송 완료 시각
     @Column(name = "reminderSentAt")
     private LocalDateTime reminderSentAt;
+
+    // id는 JPA가 save 시점에 채우므로 빌더에 노출하지 않는다
+    @Builder
+    private LiveAlarm(AudioStream audioStream, User user, LocalDateTime reminderSentAt) {
+        this.audioStream = audioStream;
+        this.user = user;
+        this.reminderSentAt = reminderSentAt;
+    }
 
     public void markReminderSent(LocalDateTime sentAt) {
         this.reminderSentAt = sentAt;

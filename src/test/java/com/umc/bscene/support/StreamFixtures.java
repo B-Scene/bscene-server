@@ -12,6 +12,7 @@ import com.umc.bscene.domain.user.entity.User;
 import com.umc.bscene.domain.user.enums.Gender;
 import com.umc.bscene.domain.user.enums.UserMode;
 import org.springframework.data.redis.core.Cursor;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -20,11 +21,18 @@ import java.util.List;
 
 /**
  * stream 도메인 단위 테스트용 공용 픽스처.
- * 엔티티들이 클래스 레벨 @Builder + 전체 인자 생성자를 쓰므로 id까지 빌더로 지정 가능하다.
+ * stream 엔티티 빌더는 id를 노출하지 않으므로(JPA가 save 시점에 채움), 테스트에서 id가 필요하면
+ * {@link #withId(Object, Long)}로 리플렉션 주입한다.
  */
 public final class StreamFixtures {
 
     private StreamFixtures() {
+    }
+
+    /** 빌더에 없는 id를 테스트용으로 주입한다. save되지 않은 엔티티에 id가 필요할 때 사용. */
+    public static <T> T withId(T entity, Long id) {
+        ReflectionTestUtils.setField(entity, "id", id);
+        return entity;
     }
 
     public static User user(Long id, UserMode mode) {
@@ -54,8 +62,7 @@ public final class StreamFixtures {
     public static AudioStream streamWithCoHost(
             Long id, Long broadcasterId, Long bandId, StreamStatus status, List<StreamMember> coHost
     ) {
-        return AudioStream.builder()
-                .id(id)
+        return withId(AudioStream.builder()
                 .broadcasterId(broadcasterId)
                 .bandId(bandId)
                 .path("path-" + id)
@@ -64,12 +71,11 @@ public final class StreamFixtures {
                 .thumbnailImageUrl("https://cdn.test/thumb-" + id + ".jpg")
                 .status(status)
                 .coHost(coHost)
-                .build();
+                .build(), id);
     }
 
     public static AudioStream scheduledStream(Long id, Long broadcasterId, Long bandId, LocalDateTime scheduledAt) {
-        return AudioStream.builder()
-                .id(id)
+        return withId(AudioStream.builder()
                 .broadcasterId(broadcasterId)
                 .bandId(bandId)
                 .path("path-" + id)
@@ -79,15 +85,14 @@ public final class StreamFixtures {
                 .status(StreamStatus.SCHEDULED)
                 .scheduledAt(scheduledAt)
                 .coHost(List.of())
-                .build();
+                .build(), id);
     }
 
     public static AudioStream closedStream(
             Long id, Long broadcasterId, Long bandId,
             LocalDateTime startedAt, LocalDateTime closedAt, Integer closedViewerCount
     ) {
-        return AudioStream.builder()
-                .id(id)
+        return withId(AudioStream.builder()
                 .broadcasterId(broadcasterId)
                 .bandId(bandId)
                 .path("path-" + id)
@@ -97,26 +102,24 @@ public final class StreamFixtures {
                 .closedAt(closedAt)
                 .closedViewerCount(closedViewerCount)
                 .coHost(List.of())
-                .build();
+                .build(), id);
     }
 
     public static StreamReplay replay(Long id, AudioStream audioStream, String s3Key, int durationSec, long viewCount) {
-        return StreamReplay.builder()
-                .id(id)
+        return withId(StreamReplay.builder()
                 .audioStream(audioStream)
                 .s3Key(s3Key)
                 .durationSec(durationSec)
                 .viewCount(viewCount)
-                .build();
+                .build(), id);
     }
 
     public static StreamMember member(Long id, User user, AudioStream audioStream, StreamMemberStatus status) {
-        return StreamMember.builder()
-                .id(id)
+        return withId(StreamMember.builder()
                 .user(user)
                 .audioStream(audioStream)
                 .status(status)
-                .build();
+                .build(), id);
     }
 
     public static BandInfoForGetLiveResponse bandInfo(Long broadcasterId, String bandName, String profileImageUrl) {
