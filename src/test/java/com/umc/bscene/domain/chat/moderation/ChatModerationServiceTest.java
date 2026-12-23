@@ -37,26 +37,26 @@ class ChatModerationServiceTest {
                 .extracting("baseResponseCode", "retryAfterSeconds").containsExactly(code, 600L);
     }
 
-    @Test void isolatesChannelRoomAndUserAndClassifiesBeforeRedis() {
+    @Test void isolatesUsersAndClassifiesBeforeRedis() {
         when(redis.execute(any(DefaultRedisScript.class), anyList(), anyString(), anyString(), anyString()))
                 .thenReturn(List.of(0L, 0L));
         service.check(ChatModerationService.Channel.LIVE, 10L, 1L, "씨.발");
-        service.check(ChatModerationService.Channel.DM, 10L, 1L, "https://example.com");
+        service.check(ChatModerationService.Channel.LIVE, 10L, 2L, "https://example.com");
         verify(redis).execute(any(DefaultRedisScript.class), eq(List.of("chat:moderation:live:10:1")),
                 anyString(), anyString(), eq("4"));
-        verify(redis).execute(any(DefaultRedisScript.class), eq(List.of("chat:moderation:dm:10:1")),
+        verify(redis).execute(any(DefaultRedisScript.class), eq(List.of("chat:moderation:live:10:2")),
                 anyString(), anyString(), eq("3"));
     }
 
     @Test void failsClosedIfRedisIsUnavailable() {
         when(redis.execute(any(DefaultRedisScript.class), anyList(), anyString(), anyString(), anyString()))
                 .thenThrow(new RedisConnectionFailureException("offline"));
-        assertThatThrownBy(() -> service.check(ChatModerationService.Channel.DM, 1L, 2L, "hello"))
+        assertThatThrownBy(() -> service.check(ChatModerationService.Channel.LIVE, 1L, 2L, "hello"))
                 .extracting("baseResponseCode").isEqualTo(ChatErrorCode.MODERATION_UNAVAILABLE);
     }
 
     @Test void failsClosedOnMissingResult() {
-        assertThatThrownBy(() -> service.check(ChatModerationService.Channel.DM, 1L, 2L, "hello"))
+        assertThatThrownBy(() -> service.check(ChatModerationService.Channel.LIVE, 1L, 2L, "hello"))
                 .extracting("baseResponseCode").isEqualTo(ChatErrorCode.MODERATION_UNAVAILABLE);
     }
 }

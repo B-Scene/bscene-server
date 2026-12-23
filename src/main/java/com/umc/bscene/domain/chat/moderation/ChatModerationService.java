@@ -11,7 +11,7 @@ import java.util.List;
 
 @Service
 public class ChatModerationService {
-    public enum Channel { LIVE, DM }
+    public enum Channel { LIVE }
     private final StringRedisTemplate redis;
     private final ChatContentFilter filter;
     @SuppressWarnings("rawtypes")

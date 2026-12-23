@@ -8,7 +8,6 @@ import com.umc.bscene.domain.chat.dto.response.ChatMessageReadPushData;
 import com.umc.bscene.domain.chat.dto.response.ChatMessageReadResult;
 import com.umc.bscene.domain.chat.dto.response.ChatMessageSendResult;
 import com.umc.bscene.domain.chat.entity.ChatMessage;
-import com.umc.bscene.domain.chat.moderation.ChatModerationService;
 import com.umc.bscene.domain.chat.entity.ChatRoom;
 import com.umc.bscene.domain.chat.enums.ChatContextType;
 import com.umc.bscene.domain.chat.exception.ChatException;
@@ -32,7 +31,7 @@ import java.time.format.DateTimeFormatter;
 @Service
 @RequiredArgsConstructor
 public class ChatMessageService {
-    private static final int MAX_CONTENT_LENGTH = 500;
+    private static final int MAX_CONTENT_LENGTH = 2_000;
     private static final DateTimeFormatter DATE_TIME_FORMATTER =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -41,7 +40,6 @@ public class ChatMessageService {
     private final SessionApplicationSubmissionRepository submissionRepository;
     private final SessionBasicProfileRepository sessionBasicProfileRepository;
     private final NotifyPort notifyPort;
-    private final ChatModerationService moderationService;
 
     @Transactional
     public ChatMessageSendResult send(Long userId, ChatMessageSendRequest request) {
@@ -60,8 +58,6 @@ public class ChatMessageService {
         if (!canSend(room)) {
             throw new ChatException(ChatErrorCode.DM_SEND_NOT_ALLOWED);
         }
-
-        moderationService.check(ChatModerationService.Channel.DM, room.getChatRoomId(), userId, content);
 
         Long recipientId = room.getSender().getId().equals(userId)
                 ? room.getRecipient().getId()
