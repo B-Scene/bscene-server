@@ -22,7 +22,7 @@ import jakarta.validation.Valid;
 public interface MyRecruitmentApi {
 
     @Operation(tags = "마이", summary = "공고에 제출된 지원서 조회",
-            description = "모집 밴드가 제출받은 지원서와 공고 정보를 조회합니다.",
+            description = "공고 밴드의 오너 또는 ACCEPTED 멤버(SESSION 포함)가 제출된 지원서를 열람할 수 있습니다. 활성 프로필은 필요하지 않습니다. checkedAt 확인 표시는 오너가 열람할 때만 기록합니다. 비소속자·초대 대기자는 열람할 수 없으며 404를 반환합니다.",
             security = @SecurityRequirement(name = "bearerAuth"))
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "성공",
