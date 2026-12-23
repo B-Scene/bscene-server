@@ -1,5 +1,6 @@
 package com.umc.bscene.domain.band.adapter;
 
+import com.umc.bscene.domain.band.dto.BandMemberCount;
 import com.umc.bscene.domain.band.entity.Band;
 import com.umc.bscene.domain.band.entity.BandMember;
 import com.umc.bscene.domain.band.enums.BandMemberStatus;
@@ -38,8 +39,8 @@ public class BandInviteNotificationAdapter implements BandInvitePort {
 
         Map<Long, Long> acceptedMemberCountByBandId = new HashMap<>();
 
-        for (Object[] row : bandMemberRepository.countMembersByBandIdsAndStatus(bandIds, BandMemberStatus.ACCEPTED)) {
-            acceptedMemberCountByBandId.put((Long) row[0], (Long) row[1]);
+        for (BandMemberCount row : bandMemberRepository.countMembersByBandIdsAndStatus(bandIds, BandMemberStatus.ACCEPTED)) {
+            acceptedMemberCountByBandId.put(row.bandId(), row.memberCount());
         }
 
         Map<Long, BandInviteNotificationDetailResponse> details = new HashMap<>();

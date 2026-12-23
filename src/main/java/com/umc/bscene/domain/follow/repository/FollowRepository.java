@@ -1,7 +1,9 @@
 package com.umc.bscene.domain.follow.repository;
 
 import com.umc.bscene.domain.band.annotation.IncludesPendingBands;
+import com.umc.bscene.domain.follow.dto.BandFollowerCount;
 import com.umc.bscene.domain.follow.dto.FollowerRow;
+import com.umc.bscene.domain.follow.dto.GenreBandCount;
 import com.umc.bscene.domain.follow.entity.Follow;
 import com.umc.bscene.domain.user.enums.UserStatus;
 import org.springframework.data.domain.Pageable;
@@ -60,17 +62,18 @@ public interface FollowRepository extends JpaRepository<Follow, Long> {
             @Param("bandIds") List<Long> bandIds
     );
 
-    // SearchAdapter에서 사용 : 밴드별 팔로워 수 일괄 집계 (검색 인기순 popularity 색인용, [bandId, count] 행, 검수 통과 밴드만)
-    @Query("SELECT f.band.id, COUNT(f) FROM Follow f " +
+    // SearchAdapter에서 사용 : 밴드별 팔로워 수 일괄 집계 (검색 인기순 popularity 색인용, 검수 통과 밴드만)
+    @Query("SELECT new com.umc.bscene.domain.follow.dto.BandFollowerCount(f.band.id, COUNT(f)) FROM Follow f " +
             "WHERE f.band.status = com.umc.bscene.domain.band.enums.BandStatus.ACCEPTED " +
             "GROUP BY f.band.id")
-    List<Object[]> countGroupedByBand();
+    List<BandFollowerCount> countGroupedByBand();
 
-    // UserAdapter에서 사용 : 사용자가 팔로우한 밴드들의 장르별 밴드 수 집계 (마이페이지 대표 장르용, [genre, count] 행)
+    // UserAdapter에서 사용 : 사용자가 팔로우한 밴드들의 장르별 밴드 수 집계 (마이페이지 대표 장르용)
     // 밴드 장르는 복수라 장르가 여러 개인 밴드는 각 장르에 한 번씩 집계된다
-    @Query("SELECT g, COUNT(f) FROM Follow f JOIN f.band b JOIN b.genres g WHERE f.user.id = :userId GROUP BY g")
+    @Query("SELECT new com.umc.bscene.domain.follow.dto.GenreBandCount(g, COUNT(f)) " +
+            "FROM Follow f JOIN f.band b JOIN b.genres g WHERE f.user.id = :userId GROUP BY g")
     @IncludesPendingBands(reason = "팔로우는 검수 통과 밴드에만 생성되고(FollowAdapter.existsBand 게이트) 검수 삭제 시 정리되므로 팔로우 행의 밴드는 항상 ACCEPTED다")
-    List<Object[]> countGroupedByGenre(@Param("userId") Long userId);
+    List<GenreBandCount> countGroupedByGenre(@Param("userId") Long userId);
 
     // UserAdapter에서 사용 : 사용자가 팔로우한 밴드 목록 (마이페이지, 밴드명 가나다순, f.id로 정렬 결정성 보장)
     // 밴드 정보를 함께 쓰므로 JOIN FETCH로 N+1 방지 (band는 ManyToOne이라 페이징과 함께 안전)
@@ -80,16 +83,17 @@ public interface FollowRepository extends JpaRepository<Follow, Long> {
             "ORDER BY b.name ASC, f.id ASC")
     Slice<Follow> findFollowedBands(@Param("userId") Long userId, Pageable pageable);
 
-    // UserAdapter / 밴드 추천(인기도 항목)에서 사용 : 조회된 밴드들의 전체 팔로워 수 일괄 집계 ([bandId, count] 행)
-    @Query("SELECT f.band.id, COUNT(f) FROM Follow f WHERE f.band.id IN :bandIds GROUP BY f.band.id")
+    // UserAdapter / 밴드 추천(인기도 항목)에서 사용 : 조회된 밴드들의 전체 팔로워 수 일괄 집계
+    @Query("SELECT new com.umc.bscene.domain.follow.dto.BandFollowerCount(f.band.id, COUNT(f)) FROM Follow f " +
+            "WHERE f.band.id IN :bandIds GROUP BY f.band.id")
     @IncludesPendingBands(reason = "팔로우는 검수 통과 밴드에만 생성되고(FollowAdapter.existsBand 게이트) 검수 삭제 시 정리되므로 팔로우 행의 밴드는 항상 ACCEPTED다")
-    List<Object[]> countFollowersByBandIds(@Param("bandIds") List<Long> bandIds);
+    List<BandFollowerCount> countFollowersByBandIds(@Param("bandIds") List<Long> bandIds);
 
     // 후보 밴드들의 최근 N일 신규 팔로워 수를 일괄 조회 (밴드ID, 증가수) - 추천 스코어의 인기도 항목용
-    @Query("SELECT f.band.id, COUNT(f) FROM Follow f " +
+    @Query("SELECT new com.umc.bscene.domain.follow.dto.BandFollowerCount(f.band.id, COUNT(f)) FROM Follow f " +
             "WHERE f.band.id IN :bandIds AND f.createdAt >= :since GROUP BY f.band.id")
     @IncludesPendingBands(reason = "팔로우는 검수 통과 밴드에만 생성되고(FollowAdapter.existsBand 게이트) 검수 삭제 시 정리되므로 팔로우 행의 밴드는 항상 ACCEPTED다")
-    List<Object[]> countRecentFollowersByBandIdIn(
+    List<BandFollowerCount> countRecentFollowersByBandIdIn(
             @Param("bandIds") List<Long> bandIds,
             @Param("since") LocalDateTime since
     );

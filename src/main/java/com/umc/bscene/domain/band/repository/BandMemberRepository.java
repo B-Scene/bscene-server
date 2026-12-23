@@ -1,6 +1,7 @@
 package com.umc.bscene.domain.band.repository;
 
 import com.umc.bscene.domain.band.annotation.IncludesPendingBands;
+import com.umc.bscene.domain.band.dto.BandMemberCount;
 import com.umc.bscene.domain.band.entity.BandMember;
 import com.umc.bscene.domain.band.enums.BandMemberStatus;
 import com.umc.bscene.domain.band.enums.BandMemberType;
@@ -178,13 +179,13 @@ where bm.user.id = :userId
     );
 
     @Query("""
-        SELECT bm.band.id, COUNT(bm.id)
+        SELECT new com.umc.bscene.domain.band.dto.BandMemberCount(bm.band.id, COUNT(bm.id))
         FROM BandMember bm
         WHERE bm.band.id IN :bandIds
           AND bm.status = :status
         GROUP BY bm.band.id
     """)
-    List<Object[]> countMembersByBandIdsAndStatus(
+    List<BandMemberCount> countMembersByBandIdsAndStatus(
             @Param("bandIds") Collection<Long> bandIds,
             @Param("status") BandMemberStatus status
     );

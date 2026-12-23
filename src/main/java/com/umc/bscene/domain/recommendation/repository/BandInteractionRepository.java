@@ -1,6 +1,7 @@
 package com.umc.bscene.domain.recommendation.repository;
 
 import com.umc.bscene.domain.band.annotation.IncludesPendingBands;
+import com.umc.bscene.domain.recommendation.dto.BandLastInteraction;
 import com.umc.bscene.domain.recommendation.entity.BandInteraction;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -18,9 +19,10 @@ public interface BandInteractionRepository extends JpaRepository<BandInteraction
     List<BandInteraction> findByUser_IdOrderByClickCountDesc(Long userId, Pageable pageable);
 
     // 노출 피로도 리셋 시점 판단용 : 후보 밴드 중 클릭(관심) 이력이 있는 밴드의 마지막 클릭 시각
-    @Query("SELECT bi.band.id, bi.lastInteractedAt FROM BandInteraction bi " +
+    @Query("SELECT new com.umc.bscene.domain.recommendation.dto.BandLastInteraction(bi.band.id, bi.lastInteractedAt) " +
+            "FROM BandInteraction bi " +
             "WHERE bi.user.id = :userId AND bi.band.id IN :bandIds")
-    List<Object[]> findLastInteractedAtByUserIdAndBandIdIn(
+    List<BandLastInteraction> findLastInteractedAtByUserIdAndBandIdIn(
             @Param("userId") Long userId,
             @Param("bandIds") List<Long> bandIds
     );
