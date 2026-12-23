@@ -15,7 +15,7 @@ import java.util.Locale;
 //
 // band_recommendation_log는 Hibernate ddl-auto가 만드는 테이블이라 빈 DB에서는 아직 없을 수 있다 (V45 참고).
 // 그 경우와 MySQL이 아닌 경우(H2 테스트)는 스킵한다.
-public class V63__add_band_recommendation_log_request_tracking extends BaseJavaMigration {
+public class V67__add_band_recommendation_log_request_tracking extends BaseJavaMigration {
 
     private static final String TABLE_NAME = "band_recommendation_log";
     private static final String INDEX_NAME = "idx_band_recommendation_log_request_band";
