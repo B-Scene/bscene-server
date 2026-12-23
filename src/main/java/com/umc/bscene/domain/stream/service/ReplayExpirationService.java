@@ -2,6 +2,7 @@ package com.umc.bscene.domain.stream.service;
 
 import com.umc.bscene.domain.stream.dto.ReplayFirstPostedAt;
 import com.umc.bscene.domain.stream.entity.StreamReplay;
+import com.umc.bscene.domain.stream.repository.AudioStreamRepository;
 import com.umc.bscene.domain.stream.repository.StreamReplayRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -51,6 +52,7 @@ public class ReplayExpirationService {
     private static final int ERROR_SUMMARY_MAX_LENGTH = 300;
 
     private final StreamReplayRepository streamReplayRepository;
+    private final AudioStreamRepository audioStreamRepository;
     private final S3Client s3Client;
     private final TaskScheduler taskScheduler;
     private final StringRedisTemplate redisTemplate;
@@ -117,12 +119,15 @@ public class ReplayExpirationService {
      * - S3 → DB 순서: 행을 먼저 지우면 S3 삭제 실패 시 객체를 다시 찾을 단서가 사라져 영구히 남는다
      * - 행 일괄 삭제: S3 삭제가 중간에 실패하면 행을 하나도 지우지 않으므로, 다음 스캔에서도 첫 게시 시각이 그대로 유지된 채 재시도된다
      * S3 삭제는 대상이 없어도 성공하므로 재실행에 안전하다.
+     * 삭제 전에 다시보기 상태를 EXPIRED로 바꿔, S3 삭제가 중간에 실패해 행이 남아 있는 동안에도 목록·재생에 노출되지 않게 한다.
      */
     void deleteExpired(Long audioStreamId) {
         try {
             List<StreamReplay> segments = streamReplayRepository.findAllByAudioStream_IdOrderByS3KeyAsc(audioStreamId);
             if (segments.isEmpty())
                 return;
+
+            audioStreamRepository.markReplayExpired(audioStreamId);
 
             for (StreamReplay segment : segments) {
                 s3Client.deleteObject(DeleteObjectRequest.builder()

@@ -60,7 +60,7 @@ public class StreamReplayServiceImpl implements StreamReplayService {
      * 실패한 업로드는 RecordingUploadSweeper가 pending 키 기반으로 재시도.
      */
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public void requestReplayUpload(Long userId, Long liveId) {
         AudioStream audioStream = audioStreamRepository.findById(liveId)
                 .orElseThrow(() -> new StreamException(StreamErrorCode.AUDIO_STREAM_NOT_FOUND));
@@ -75,6 +75,9 @@ public class StreamReplayServiceImpl implements StreamReplayService {
         if (segments.isEmpty())
             throw new StreamException(StreamErrorCode.RECORDING_NOT_FOUND);
 
+        // 다시보기 상태 NONE → UPLOADING. 업로드 디스패치 전에 걸어 둬야 완료(READY) 전이가 이 갱신 뒤에 온다
+        audioStreamRepository.markReplayUploadingIfNone(liveId);
+
         recordingUploadService.markPending(audioStream.getPath(), segments.size());
 
         // RecordingUploadService 빈을 통해 호출해야 @Async 프록시가 적용됨 (self-invocation 방지)
@@ -88,7 +91,8 @@ public class StreamReplayServiceImpl implements StreamReplayService {
 
         // 라이브의 전체 세그먼트 (재생 순서). 조회수는 대표(첫) 세그먼트 행에 몰아준다
         // 보관 기간이 지난 다시보기는 조회수를 올리기 전에 없는 다시보기로 응답한다
-        List<StreamReplay> segments = streamReplayRepository.findAllByAudioStream_IdOrderByS3KeyAsc(liveId);
+        // 업로드가 끝난(READY) 라이브만 조회되므로 업로드 중·만료된 다시보기는 REPLAY_NOT_FOUND
+        List<StreamReplay> segments = streamReplayRepository.findReadySegments(liveId);
         if (segments.isEmpty() || isExpired(segments))
             throw new StreamException(StreamErrorCode.REPLAY_NOT_FOUND);
 
@@ -128,7 +132,7 @@ public class StreamReplayServiceImpl implements StreamReplayService {
     public String buildReplayPlaylist(Long liveId) {
 
         // 상세 조회 이후 만료된 다시보기도 새 재생 URL(presigned)을 발급하지 않는다
-        List<StreamReplay> segments = streamReplayRepository.findAllByAudioStream_IdOrderByS3KeyAsc(liveId);
+        List<StreamReplay> segments = streamReplayRepository.findReadySegments(liveId);
         if (segments.isEmpty() || isExpired(segments))
             throw new StreamException(StreamErrorCode.REPLAY_NOT_FOUND);
 
@@ -272,6 +276,8 @@ public class StreamReplayServiceImpl implements StreamReplayService {
     /*
      * 전체 밴드 다시보기 목록 조회 (최신순/인기순, 커서 페이징)
      * 1페이지만 캐싱: 커서 페이지까지 캐싱하면 Redis 키가 무한히 늘어남 (TTL은 CacheConfig 참고)
+     * 다시보기 상태 전이(READY·EXPIRED) 때 캐시를 비우지 않는다. TTL이 15초라 새 다시보기는 최대 15초 늦게 나타나고,
+     * 만료된 다시보기는 최대 15초 더 보일 수 있다(재생 시 REPLAY_NOT_FOUND)
      */
     @Override
     @Transactional(readOnly = true)

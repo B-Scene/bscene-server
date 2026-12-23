@@ -328,7 +328,10 @@ public interface BandLiveApi {
     );
 
     @Operation(tags = "밴드모드_라이브", summary = "라이브 종료화면 조회",
-            description = "종료된 라이브의 재생 길이(초)와 종료 당시 시청자 수를 송출자가 조회합니다.",
+            description = "종료된 라이브의 재생 길이(초)와 종료 당시 시청자 수를 송출자가 조회합니다. "
+                    + "replayStatus로 다시보기 생성 상태를 조회수 증가 없이 확인할 수 있습니다. "
+                    + "NONE(저장 요청 전), UPLOADING(업로드 중), READY(목록·재생 노출), EXPIRED(보관 기간 72시간이 지나 삭제됨). "
+                    + "다시보기 등록 요청 후 READY가 될 때까지 이 API로 상태를 확인합니다.",
             security = @SecurityRequirement(name = "bearerAuth"), responses = {
             @ApiResponse(responseCode = "200", description = "라이브 종료 화면 조회에 성공했습니다.", content = @Content(
                     mediaType = "application/json", schema = @Schema(implementation = FanLiveApiResponseSchemas.StreamSummaryResponseEnvelope.class),
@@ -341,7 +344,8 @@ public interface BandLiveApi {
                                       "result": {
                                         "title": "오늘 저녁 라이브",
                                         "durationSec": 5025,
-                                        "closedViewerCount": 68
+                                        "closedViewerCount": 68,
+                                        "replayStatus": "UPLOADING"
                                       },
                                       "timeStamp": "2026-11-28 20:00:00"
                                     }
@@ -370,7 +374,9 @@ public interface BandLiveApi {
     );
 
     @Operation(tags = "밴드모드_라이브", summary = "라이브 다시보기 등록",
-            description = "송출자가 종료된 라이브의 녹화본 업로드를 요청합니다. 202는 비동기 저장 요청 접수를 뜻합니다.",
+            description = "송출자가 종료된 라이브의 녹화본 업로드를 요청합니다. 202는 비동기 저장 요청 접수를 뜻합니다. "
+                    + "접수되면 다시보기 상태가 UPLOADING이 되고, 모든 녹화 조각이 올라가면 READY가 되어 목록·재생에 노출됩니다. "
+                    + "상태는 라이브 종료화면 조회(GET /lives/{liveId}/summary)의 replayStatus로 확인합니다.",
             security = @SecurityRequirement(name = "bearerAuth"), responses = {
             @ApiResponse(responseCode = "202", description = "다시보기 저장 요청이 접수되었습니다.", content = @Content(
                     mediaType = "application/json", schema = @Schema(implementation = MyApiResponseSchemas.EmptyEnvelope.class),

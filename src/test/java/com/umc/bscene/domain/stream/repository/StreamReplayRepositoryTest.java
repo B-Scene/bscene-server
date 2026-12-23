@@ -8,6 +8,7 @@ import com.umc.bscene.domain.band.repository.BandRepository;
 import com.umc.bscene.domain.stream.dto.ReplayFirstPostedAt;
 import com.umc.bscene.domain.stream.entity.AudioStream;
 import com.umc.bscene.domain.stream.entity.StreamReplay;
+import com.umc.bscene.domain.stream.enums.ReplayStatus;
 import com.umc.bscene.domain.stream.enums.StreamStatus;
 import com.umc.bscene.domain.user.entity.User;
 import com.umc.bscene.domain.user.enums.Gender;
@@ -57,16 +58,21 @@ class StreamReplayRepositoryTest {
     private BandRepository bandRepository;
 
     private AudioStream saveStream(String path) {
-        return saveStream(path, 1L);
+        return saveStream(path, 1L, ReplayStatus.NONE);
     }
 
-    private AudioStream saveStream(String path, Long bandId) {
+    private AudioStream saveStream(String path, ReplayStatus replayStatus) {
+        return saveStream(path, 1L, replayStatus);
+    }
+
+    private AudioStream saveStream(String path, Long bandId, ReplayStatus replayStatus) {
         return audioStreamRepository.save(AudioStream.builder()
                 .broadcasterId(1L)
                 .bandId(bandId)
                 .path(path)
                 .title("title-" + path)
                 .status(StreamStatus.CLOSED)
+                .replayStatus(replayStatus)
                 .build());
     }
 
@@ -126,6 +132,78 @@ class StreamReplayRepositoryTest {
         }
     }
 
+    @Nested
+    @DisplayName("findReadySegments")
+    class FindReadySegments {
+
+        @Test
+        @DisplayName("READY 라이브의 세그먼트를 s3Key 오름차순(재생 순서)으로 반환한다")
+        void returnsReadySegmentsInPlaybackOrder() {
+            AudioStream ready = saveStream("ready", ReplayStatus.READY);
+            saveSegment(ready, "recordings/ready/b.mp4", THRESHOLD);
+            saveSegment(ready, "recordings/ready/a.mp4", THRESHOLD);
+
+            assertThat(streamReplayRepository.findReadySegments(ready.getId()))
+                    .extracting(StreamReplay::getS3Key)
+                    .containsExactly("recordings/ready/a.mp4", "recordings/ready/b.mp4");
+        }
+
+        @Test
+        @DisplayName("요청 전·업로드 중·만료된 라이브는 세그먼트 행이 있어도 빈 목록을 반환한다")
+        void returnsEmptyUnlessReady() {
+            for (ReplayStatus status : List.of(ReplayStatus.NONE, ReplayStatus.UPLOADING, ReplayStatus.EXPIRED)) {
+                AudioStream stream = saveStream("live-" + status, status);
+                saveSegment(stream, "recordings/live-" + status + "/a.mp4", THRESHOLD);
+
+                assertThat(streamReplayRepository.findReadySegments(stream.getId())).isEmpty();
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("다시보기 목록 쿼리의 READY 필터")
+    class ReadyFilterOnReplayPage {
+
+        // 보관 기간 안의 세그먼트만 쓰도록 생성 시각(THRESHOLD)보다 앞에 둔다
+        private static final LocalDateTime CUTOFF = THRESHOLD.minusHours(1);
+
+        @Test
+        @DisplayName("팔로우 탭 최신순은 READY 라이브만, 라이브당 대표(첫) 세그먼트 한 행으로 반환한다")
+        void latestByBandIdsReturnsOnlyReadyRepresentatives() {
+            AudioStream ready = saveStream("ready", ReplayStatus.READY);
+            saveSegment(ready, "recordings/ready/b.mp4", THRESHOLD);
+            saveSegment(ready, "recordings/ready/a.mp4", THRESHOLD);
+
+            // 첫 세그먼트만 올라간 업로드 중 라이브는 노출하지 않는다
+            AudioStream uploading = saveStream("uploading", ReplayStatus.UPLOADING);
+            saveSegment(uploading, "recordings/uploading/a.mp4", THRESHOLD);
+
+            List<StreamReplay> page = streamReplayRepository.findReplayPageLatestByBandIds(
+                    List.of(1L), null, CUTOFF, PageRequest.ofSize(10));
+
+            assertThat(page)
+                    .extracting(StreamReplay::getS3Key)
+                    .containsExactly("recordings/ready/a.mp4");
+        }
+
+        @Test
+        @DisplayName("팔로우 탭 인기순도 READY 라이브만 반환한다")
+        void popularByBandIdsReturnsOnlyReady() {
+            AudioStream ready = saveStream("ready", ReplayStatus.READY);
+            saveSegment(ready, "recordings/ready/a.mp4", THRESHOLD);
+
+            AudioStream expired = saveStream("expired", ReplayStatus.EXPIRED);
+            saveSegment(expired, "recordings/expired/a.mp4", THRESHOLD);
+
+            List<StreamReplay> page = streamReplayRepository.findReplayPagePopularByBandIds(
+                    List.of(1L), null, null, CUTOFF, PageRequest.ofSize(10));
+
+            assertThat(page)
+                    .extracting(StreamReplay::getS3Key)
+                    .containsExactly("recordings/ready/a.mp4");
+        }
+    }
+
     /*
      * 목록 쿼리의 보관 기간 컷오프. 만료 삭제와 같은 기준(라이브의 첫 게시 시각 = 세그먼트 createdAt 최솟값)으로,
      * 첫 게시 시각이 컷오프 이하인 라이브는 대표 행(min s3Key)의 createdAt과 관계없이 제외되어야 한다
@@ -155,24 +233,28 @@ class StreamReplayRepositoryTest {
                     .build()).getId();
         }
 
-        /** 노출 대상 1건과 만료 대상 3건(완전 만료, 대표 행만 최근, 경계값)을 같은 밴드에 만든다. */
+        /** 노출 대상 1건과 만료 대상 3건(완전 만료, 대표 행만 최근, 경계값), 업로드 중 1건을 같은 밴드에 만든다. */
         private Long givenLivesAroundCutoff() {
             Long bandId = saveAcceptedBandId();
 
-            fresh = saveStream("fresh", bandId);
+            fresh = saveStream("fresh", bandId, ReplayStatus.READY);
             saveSegment(fresh, "recordings/fresh/a.mp4", CUTOFF.plusHours(1));
 
-            AudioStream expired = saveStream("expired", bandId);
+            AudioStream expired = saveStream("expired", bandId, ReplayStatus.READY);
             saveSegment(expired, "recordings/expired/a.mp4", CUTOFF.minusHours(1));
 
             // 대표 행(a.mp4)은 컷오프 이후에 생성됐지만, 같은 라이브의 b.mp4가 먼저 게시돼 첫 게시 시각은 컷오프 이전
-            AudioStream mixed = saveStream("mixed", bandId);
+            AudioStream mixed = saveStream("mixed", bandId, ReplayStatus.READY);
             saveSegment(mixed, "recordings/mixed/a.mp4", CUTOFF.plusHours(5));
             saveSegment(mixed, "recordings/mixed/b.mp4", CUTOFF.minusHours(2));
 
             // 첫 게시 시각 == 컷오프 → 삭제 예약 시각(firstPostedAt + 72h)과 같은 경계라 만료로 본다
-            AudioStream boundary = saveStream("boundary", bandId);
+            AudioStream boundary = saveStream("boundary", bandId, ReplayStatus.READY);
             saveSegment(boundary, "recordings/boundary/a.mp4", CUTOFF);
+
+            // 보관 기간 안이어도 업로드가 끝나지 않은(READY 아님) 라이브는 노출되지 않는다
+            AudioStream uploading = saveStream("uploading", bandId, ReplayStatus.UPLOADING);
+            saveSegment(uploading, "recordings/uploading/a.mp4", CUTOFF.plusHours(1));
 
             return bandId;
         }

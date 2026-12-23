@@ -190,6 +190,7 @@ public class StreamConfig {
     @Bean
     public ReplayExpirationService replayExpirationService(
             StreamReplayRepository streamReplayRepository,
+            AudioStreamRepository audioStreamRepository,
             S3Client s3Client,
             @Qualifier("replayExpirationTaskScheduler") TaskScheduler replayExpirationTaskScheduler,
             StringRedisTemplate stringRedisTemplate,
@@ -198,6 +199,7 @@ public class StreamConfig {
     ) {
         return new ReplayExpirationService(
                 streamReplayRepository,
+                audioStreamRepository,
                 s3Client,
                 replayExpirationTaskScheduler,
                 stringRedisTemplate,

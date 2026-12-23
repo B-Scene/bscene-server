@@ -190,6 +190,35 @@ class StreamReplayServiceImplTest {
             verify(recordingUploadService).findSegments("path-1");
             verify(recordingUploadService, never()).markPending(anyString(), anyInt());
             verify(recordingUploadService, never()).uploadAsync(anyString(), anyString());
+            verify(audioStreamRepository, never()).markReplayUploadingIfNone(any());
+        }
+
+        @Test
+        @DisplayName("검증을 통과하면 다시보기 상태를 UPLOADING으로 바꾼 뒤 pending 표시와 업로드를 시작한다")
+        void marksReplayUploadingBeforePendingAndUploads() {
+            Path only = Path.of("/recordings/path-1/seg-0001.mp4");
+
+            when(audioStreamRepository.findById(1L)).thenReturn(Optional.of(closed(1L, 10L, 100L)));
+            when(recordingUploadService.findSegments("path-1")).thenReturn(List.of(only));
+
+            service.requestReplayUpload(10L, 1L);
+
+            InOrder order = inOrder(audioStreamRepository, recordingUploadService);
+            order.verify(audioStreamRepository).markReplayUploadingIfNone(1L);
+            order.verify(recordingUploadService).markPending("path-1", 1);
+            order.verify(recordingUploadService).uploadAsync("path-1", only.toString());
+        }
+
+        @Test
+        @DisplayName("권한·상태 검증에 실패하면 다시보기 상태를 바꾸지 않는다")
+        void doesNotMarkUploadingWhenValidationFails() {
+            when(audioStreamRepository.findById(1L))
+                    .thenReturn(Optional.of(StreamFixtures.stream(1L, 10L, 100L, StreamStatus.OPEN)));
+
+            assertThatThrownBy(() -> service.requestReplayUpload(10L, 1L))
+                    .satisfies(e -> assertErrorCode(e, StreamErrorCode.STREAM_NOT_CLOSED));
+
+            verify(audioStreamRepository, never()).markReplayUploadingIfNone(any());
         }
 
         @Test
@@ -255,14 +284,15 @@ class StreamReplayServiceImplTest {
     class WatchReplay {
 
         @Test
-        @DisplayName("세그먼트가 없으면 REPLAY_NOT_FOUND")
+        @DisplayName("READY 세그먼트가 없으면(업로드 중·만료 포함) REPLAY_NOT_FOUND, 조회수도 올리지 않는다")
         void throwsWhenNoSegments() {
-            when(streamReplayRepository.findAllByAudioStream_IdOrderByS3KeyAsc(1L)).thenReturn(List.of());
+            when(streamReplayRepository.findReadySegments(1L)).thenReturn(List.of());
 
             assertThatThrownBy(() -> service.watchReplay(1L))
                     .satisfies(e -> assertErrorCode(e, StreamErrorCode.REPLAY_NOT_FOUND));
 
             verify(streamReplayRepository, never()).increaseViewCount(any());
+            verify(streamReplayRepository, never()).findAllByAudioStream_IdOrderByS3KeyAsc(any());
             verifyNoInteractions(bandMemberPort);
         }
 
@@ -270,7 +300,7 @@ class StreamReplayServiceImplTest {
         @DisplayName("조회수는 대표(첫) 세그먼트 행에만 1회 증가시키고, 응답에는 +1된 값을 담는다")
         void increasesViewCountOnceOnFirstSegment() {
             AudioStream audioStream = closed(1L, 10L, 100L);
-            when(streamReplayRepository.findAllByAudioStream_IdOrderByS3KeyAsc(1L)).thenReturn(List.of(
+            when(streamReplayRepository.findReadySegments(1L)).thenReturn(List.of(
                     StreamFixtures.replay(11L, audioStream, "recordings/path-1/a.mp4", 10, 100L),
                     StreamFixtures.replay(12L, audioStream, "recordings/path-1/b.mp4", 20, 7L),
                     StreamFixtures.replay(13L, audioStream, "recordings/path-1/c.mp4", 30, 3L)
@@ -290,7 +320,7 @@ class StreamReplayServiceImplTest {
         @DisplayName("durationSec은 전체 세그먼트 합이고, playbackUrl은 플레이리스트 엔드포인트다")
         void sumsDurationAndBuildsPlaybackUrl() {
             AudioStream audioStream = closed(7L, 10L, 100L);
-            when(streamReplayRepository.findAllByAudioStream_IdOrderByS3KeyAsc(7L)).thenReturn(List.of(
+            when(streamReplayRepository.findReadySegments(7L)).thenReturn(List.of(
                     StreamFixtures.replay(11L, audioStream, "recordings/path-7/a.mp4", 11, 0L),
                     StreamFixtures.replay(12L, audioStream, "recordings/path-7/b.mp4", 22, 0L),
                     StreamFixtures.replay(13L, audioStream, "recordings/path-7/c.mp4", 33, 0L)
@@ -309,7 +339,7 @@ class StreamReplayServiceImplTest {
         @DisplayName("밴드 정보가 있으면 이름/이미지를 매핑하고, 라이브가 확정한 밴드 ID는 단일 원소 Set으로 한 번만 조회한다")
         void mapsBandInfoWithSingleLookup() {
             AudioStream audioStream = closed(1L, 10L, 100L);
-            when(streamReplayRepository.findAllByAudioStream_IdOrderByS3KeyAsc(1L)).thenReturn(List.of(
+            when(streamReplayRepository.findReadySegments(1L)).thenReturn(List.of(
                     StreamFixtures.replay(11L, audioStream, "recordings/path-1/a.mp4", 10, 5L)
             ));
             when(bandMemberPort.getBandInfoByBandIds(anySet()))
@@ -330,7 +360,7 @@ class StreamReplayServiceImplTest {
         @DisplayName("밴드 정보가 없으면 NPE 없이 빈 문자열로 대체한다")
         void fallsBackToEmptyStringsWhenBandInfoMissing() {
             AudioStream audioStream = closed(1L, 10L, 100L);
-            when(streamReplayRepository.findAllByAudioStream_IdOrderByS3KeyAsc(1L)).thenReturn(List.of(
+            when(streamReplayRepository.findReadySegments(1L)).thenReturn(List.of(
                     StreamFixtures.replay(11L, audioStream, "recordings/path-1/a.mp4", 10, 5L)
             ));
             when(bandMemberPort.getBandInfoByBandIds(anySet())).thenReturn(Map.of());
@@ -356,7 +386,7 @@ class StreamReplayServiceImplTest {
         @Test
         @DisplayName("세그먼트가 없으면 REPLAY_NOT_FOUND")
         void throwsWhenNoSegments() {
-            when(streamReplayRepository.findAllByAudioStream_IdOrderByS3KeyAsc(1L)).thenReturn(List.of());
+            when(streamReplayRepository.findReadySegments(1L)).thenReturn(List.of());
 
             assertThatThrownBy(() -> service.buildReplayPlaylist(1L))
                     .satisfies(e -> assertErrorCode(e, StreamErrorCode.REPLAY_NOT_FOUND));
@@ -368,7 +398,7 @@ class StreamReplayServiceImplTest {
         @DisplayName("단일 세그먼트: 헤더/EXT-X-MAP/EXTINF/ENDLIST가 정확히 생성되고 DISCONTINUITY는 없다")
         void singleSegmentPlaylistText() throws Exception {
             AudioStream audioStream = closed(1L, 10L, 100L);
-            when(streamReplayRepository.findAllByAudioStream_IdOrderByS3KeyAsc(1L)).thenReturn(List.of(
+            when(streamReplayRepository.findReadySegments(1L)).thenReturn(List.of(
                     StreamFixtures.replay(11L, audioStream, "recordings/path-1/a.mp4", 7, 0L)
             ));
             stubPresign(URL_1);
@@ -393,7 +423,7 @@ class StreamReplayServiceImplTest {
         @DisplayName("세그먼트 3개: DISCONTINUITY가 정확히 (n-1)개, 각각 2번째~n번째 EXT-X-MAP 앞에 위치한다")
         void multiSegmentPlaylistText() throws Exception {
             AudioStream audioStream = closed(1L, 10L, 100L);
-            when(streamReplayRepository.findAllByAudioStream_IdOrderByS3KeyAsc(1L)).thenReturn(List.of(
+            when(streamReplayRepository.findReadySegments(1L)).thenReturn(List.of(
                     StreamFixtures.replay(11L, audioStream, "recordings/path-1/a.mp4", 5, 0L),
                     StreamFixtures.replay(12L, audioStream, "recordings/path-1/b.mp4", 9, 0L),
                     StreamFixtures.replay(13L, audioStream, "recordings/path-1/c.mp4", 4, 0L)
@@ -434,7 +464,7 @@ class StreamReplayServiceImplTest {
         @DisplayName("모든 세그먼트 길이가 0이면 TARGETDURATION은 하한값 1이다")
         void targetDurationFloorsAtOne() throws Exception {
             AudioStream audioStream = closed(1L, 10L, 100L);
-            when(streamReplayRepository.findAllByAudioStream_IdOrderByS3KeyAsc(1L)).thenReturn(List.of(
+            when(streamReplayRepository.findReadySegments(1L)).thenReturn(List.of(
                     StreamFixtures.replay(11L, audioStream, "recordings/path-1/a.mp4", 0, 0L),
                     StreamFixtures.replay(12L, audioStream, "recordings/path-1/b.mp4", 0, 0L)
             ));
@@ -450,7 +480,7 @@ class StreamReplayServiceImplTest {
         @DisplayName("presign 만료는 10분 + 전체 재생 길이이고, 버킷/키는 세그먼트별로 전달된다")
         void presignRequestCarriesExpirationBucketAndKey() throws Exception {
             AudioStream audioStream = closed(1L, 10L, 100L);
-            when(streamReplayRepository.findAllByAudioStream_IdOrderByS3KeyAsc(1L)).thenReturn(List.of(
+            when(streamReplayRepository.findReadySegments(1L)).thenReturn(List.of(
                     StreamFixtures.replay(11L, audioStream, "recordings/path-1/a.mp4", 5, 0L),
                     StreamFixtures.replay(12L, audioStream, "recordings/path-1/b.mp4", 9, 0L),
                     StreamFixtures.replay(13L, audioStream, "recordings/path-1/c.mp4", 4, 0L)
@@ -907,7 +937,7 @@ class StreamReplayServiceImplTest {
         @DisplayName("첫 게시 후 72시간이 지난 다시보기는 상세 조회 시 REPLAY_NOT_FOUND이고 조회수를 올리지 않는다")
         void watchReplayRejectsExpiredWithoutIncreasingViewCount() {
             AudioStream audioStream = closed(1L, 10L, 100L);
-            when(streamReplayRepository.findAllByAudioStream_IdOrderByS3KeyAsc(1L)).thenReturn(List.of(
+            when(streamReplayRepository.findReadySegments(1L)).thenReturn(List.of(
                     replayPostedAt(11L, audioStream, "recordings/path-1/a.mp4", LocalDateTime.now().minusHours(73))
             ));
 
@@ -923,7 +953,7 @@ class StreamReplayServiceImplTest {
         void watchReplayUsesEarliestCreatedAtNotRepresentativeRow() {
             AudioStream audioStream = closed(1L, 10L, 100L);
             // 대표 행(a.mp4)은 최근에 올라왔지만, 같은 라이브의 다른 세그먼트가 72시간 전에 먼저 게시됨
-            when(streamReplayRepository.findAllByAudioStream_IdOrderByS3KeyAsc(1L)).thenReturn(List.of(
+            when(streamReplayRepository.findReadySegments(1L)).thenReturn(List.of(
                     replayPostedAt(11L, audioStream, "recordings/path-1/a.mp4", LocalDateTime.now().minusHours(1)),
                     replayPostedAt(12L, audioStream, "recordings/path-1/b.mp4", LocalDateTime.now().minusHours(73))
             ));
@@ -938,7 +968,7 @@ class StreamReplayServiceImplTest {
         @DisplayName("보관 기간이 남은 다시보기는 정상 재생되고 조회수가 오른다")
         void watchReplayServesBeforeExpiration() {
             AudioStream audioStream = closed(1L, 10L, 100L);
-            when(streamReplayRepository.findAllByAudioStream_IdOrderByS3KeyAsc(1L)).thenReturn(List.of(
+            when(streamReplayRepository.findReadySegments(1L)).thenReturn(List.of(
                     replayPostedAt(11L, audioStream, "recordings/path-1/a.mp4", LocalDateTime.now().minusHours(71))
             ));
             when(bandMemberPort.getBandInfoByBandIds(anySet())).thenReturn(Map.of());
@@ -953,7 +983,7 @@ class StreamReplayServiceImplTest {
         @DisplayName("만료된 다시보기는 플레이리스트도 REPLAY_NOT_FOUND이고 presigned URL을 발급하지 않는다")
         void playlistRejectsExpiredWithoutPresigning() {
             AudioStream audioStream = closed(1L, 10L, 100L);
-            when(streamReplayRepository.findAllByAudioStream_IdOrderByS3KeyAsc(1L)).thenReturn(List.of(
+            when(streamReplayRepository.findReadySegments(1L)).thenReturn(List.of(
                     replayPostedAt(11L, audioStream, "recordings/path-1/a.mp4", LocalDateTime.now().minusHours(73))
             ));
 
@@ -967,7 +997,7 @@ class StreamReplayServiceImplTest {
         @DisplayName("보관 기간이 남은 다시보기는 플레이리스트를 정상 생성한다")
         void playlistServesBeforeExpiration() throws Exception {
             AudioStream audioStream = closed(1L, 10L, 100L);
-            when(streamReplayRepository.findAllByAudioStream_IdOrderByS3KeyAsc(1L)).thenReturn(List.of(
+            when(streamReplayRepository.findReadySegments(1L)).thenReturn(List.of(
                     replayPostedAt(11L, audioStream, "recordings/path-1/a.mp4", LocalDateTime.now().minusHours(71))
             ));
             stubPresign(URL_1);

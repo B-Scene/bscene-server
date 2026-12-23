@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
@@ -221,6 +222,47 @@ where a.id = :id
             @Param("id") Long id,
             @Param("sentAt") LocalDateTime sentAt
     );
+
+    /*
+     * 다시보기 상태 전이. 업로드 스레드·스위퍼·만료 스케줄러가 동시에 건드릴 수 있어
+     * 엔티티 dirty checking 대신 현재 상태를 조건으로 거는 벌크 UPDATE로 처리한다.
+     * 트랜잭션 밖(비동기 업로드 스레드, 만료 TaskScheduler)에서도 호출되므로 메서드에 트랜잭션을 건다.
+     */
+
+    // 저장 요청: 요청 전(NONE)일 때만 UPLOADING. 재요청이 READY·EXPIRED를 되돌리지 않게 한다
+    @Transactional
+    @Modifying
+    @Query("""
+    update AudioStream a
+    set a.replayStatus = com.umc.bscene.domain.stream.enums.ReplayStatus.UPLOADING
+    where a.id = :id
+        and a.replayStatus = com.umc.bscene.domain.stream.enums.ReplayStatus.NONE
+    """)
+    int markReplayUploadingIfNone(@Param("id") Long id);
+
+    // 모든 세그먼트 업로드 완료: NONE도 허용 (배포 전 요청분, 요청 트랜잭션 롤백 후 스위퍼가 마저 올린 경우)
+    @Transactional
+    @Modifying
+    @Query("""
+    update AudioStream a
+    set a.replayStatus = com.umc.bscene.domain.stream.enums.ReplayStatus.READY
+    where a.id = :id
+        and a.replayStatus in (
+            com.umc.bscene.domain.stream.enums.ReplayStatus.NONE,
+            com.umc.bscene.domain.stream.enums.ReplayStatus.UPLOADING
+        )
+    """)
+    int markReplayReady(@Param("id") Long id);
+
+    // 보관 기간 만료 삭제. 업로드가 끝나지 않은 채 만료된 라이브도 다시 노출되지 않도록 상태와 무관하게 표시한다
+    @Transactional
+    @Modifying
+    @Query("""
+    update AudioStream a
+    set a.replayStatus = com.umc.bscene.domain.stream.enums.ReplayStatus.EXPIRED
+    where a.id = :id
+    """)
+    int markReplayExpired(@Param("id") Long id);
 
     // 예약 편집/취소: coHost 읽기 전 행 선점으로 동시 PATCH 직렬화 및 cancel <-> PATCH insert race condition 방지
     @Lock(LockModeType.PESSIMISTIC_WRITE)

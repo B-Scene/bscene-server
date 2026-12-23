@@ -1,6 +1,7 @@
 package com.umc.bscene.domain.stream.service;
 
 import com.umc.bscene.domain.stream.dto.ReplayFirstPostedAt;
+import com.umc.bscene.domain.stream.repository.AudioStreamRepository;
 import com.umc.bscene.domain.stream.repository.StreamReplayRepository;
 import com.umc.bscene.support.StreamFixtures;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,6 +16,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.core.task.TaskRejectedException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
@@ -69,6 +71,9 @@ class ReplayExpirationServiceTest {
     private StreamReplayRepository streamReplayRepository;
 
     @Mock
+    private AudioStreamRepository audioStreamRepository;
+
+    @Mock
     private S3Client s3Client;
 
     @Mock
@@ -90,7 +95,8 @@ class ReplayExpirationServiceTest {
     @BeforeEach
     void setUp() {
         service = new ReplayExpirationService(
-                streamReplayRepository, s3Client, taskScheduler, redisTemplate, discordMessageSender, BUCKET, CLOCK);
+                streamReplayRepository, audioStreamRepository, s3Client, taskScheduler,
+                redisTemplate, discordMessageSender, BUCKET, CLOCK);
     }
 
     /** 실패 카운트 INCR이 호출 순서대로 주어진 값을 돌려주도록 스텁한다. */
@@ -195,7 +201,7 @@ class ReplayExpirationServiceTest {
     class Delete {
 
         @Test
-        @DisplayName("라이브의 모든 세그먼트 S3 객체를 지운 뒤 DB 행을 일괄 삭제한다")
+        @DisplayName("다시보기 상태를 EXPIRED로 바꾼 뒤 라이브의 모든 세그먼트 S3 객체를 지우고 DB 행을 일괄 삭제한다")
         void deletesAllSegmentsS3ThenRows() {
             givenExpiringLive(NOW.minusHours(72));
             givenSegments();
@@ -204,7 +210,8 @@ class ReplayExpirationServiceTest {
             captureScheduledTask().run();
 
             ArgumentCaptor<DeleteObjectRequest> requestCaptor = ArgumentCaptor.forClass(DeleteObjectRequest.class);
-            InOrder order = inOrder(s3Client, streamReplayRepository);
+            InOrder order = inOrder(audioStreamRepository, s3Client, streamReplayRepository);
+            order.verify(audioStreamRepository).markReplayExpired(LIVE_ID);
             order.verify(s3Client, times(2)).deleteObject(requestCaptor.capture());
             order.verify(streamReplayRepository).deleteAllByIdInBatch(List.of(1L, 2L));
 
@@ -221,7 +228,7 @@ class ReplayExpirationServiceTest {
         }
 
         @Test
-        @DisplayName("S3 삭제가 중간에 실패하면 DB 행을 하나도 지우지 않고, 다음 스캔에서 다시 예약된다")
+        @DisplayName("S3 삭제가 중간에 실패하면 DB 행을 하나도 지우지 않고(상태는 EXPIRED로 유지돼 노출되지 않음), 다음 스캔에서 다시 예약된다")
         void keepsAllRowsAndAllowsRetryWhenS3DeleteFails() {
             givenExpiringLive(NOW.minusHours(72));
             givenSegments();
@@ -233,6 +240,7 @@ class ReplayExpirationServiceTest {
             service.reserveExpiringReplays();
             captureScheduledTask().run();
 
+            verify(audioStreamRepository).markReplayExpired(LIVE_ID);
             verify(streamReplayRepository, never()).deleteAllByIdInBatch(anyIterable());
 
             service.reserveExpiringReplays();
@@ -248,8 +256,27 @@ class ReplayExpirationServiceTest {
 
             captureScheduledTask().run();
 
+            verifyNoInteractions(s3Client, audioStreamRepository);
+            verify(streamReplayRepository, never()).deleteAllByIdInBatch(anyIterable());
+        }
+
+        @Test
+        @DisplayName("EXPIRED 표시가 실패하면 S3·DB를 지우지 않고 다음 스캔에서 다시 예약된다")
+        void skipsDeletionAndAllowsRetryWhenMarkExpiredFails() {
+            givenExpiringLive(NOW.minusHours(72));
+            givenSegments();
+            when(audioStreamRepository.markReplayExpired(LIVE_ID))
+                    .thenThrow(new QueryTimeoutException("db timeout"));
+            givenFailureCounts(1L);
+
+            service.reserveExpiringReplays();
+            captureScheduledTask().run();
+
             verifyNoInteractions(s3Client);
             verify(streamReplayRepository, never()).deleteAllByIdInBatch(anyIterable());
+
+            service.reserveExpiringReplays();
+            verify(taskScheduler, times(2)).schedule(any(Runnable.class), any(Instant.class));
         }
     }
 
