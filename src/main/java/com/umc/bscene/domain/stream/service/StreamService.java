@@ -16,6 +16,7 @@ import com.umc.bscene.domain.user.entity.User;
 import com.umc.bscene.global.response.CursorPage;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.time.LocalDateTime;
 import java.util.Set;
 
 public interface StreamService {
@@ -35,6 +36,9 @@ public interface StreamService {
     CursorPage<LiveStreamResponse> getLiveStreams(Long cursor, int size);
 
     void syncLiveState(Set<String> readyPaths);
+
+    // 시작 후 유예 시간이 지나도록 송출이 확인되지 않는(live: 키 없음) OPEN 라이브 일괄 종료 (방치 라이브 정리 스케줄러용)
+    void closeAbandonedLives(LocalDateTime startedBefore);
 
     // 방 진입 (송출자, 청취자 모두 이 메소드에서 처리
     StreamRoomResponse enterRoom(Long userId, Long liveId);

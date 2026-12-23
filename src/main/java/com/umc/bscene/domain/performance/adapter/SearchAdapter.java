@@ -1,5 +1,6 @@
 package com.umc.bscene.domain.performance.adapter;
 
+import com.umc.bscene.domain.performance.dto.PerformanceInterestCount;
 import com.umc.bscene.domain.performance.entity.Performance;
 import com.umc.bscene.domain.performance.enums.PerformanceStatus;
 import com.umc.bscene.domain.performance.repository.PerformanceInterestRepository;
@@ -51,9 +52,9 @@ public class SearchAdapter implements PerformancePort {
         return performanceInterestRepository.countByPerformance_Id(performanceId);
     }
 
-    // GROUP BY 결과([performanceId, count] 행)를 Map으로 변환
-    private Map<Long, Long> toCountMap(List<Object[]> rows) {
+    // GROUP BY 결과(공연별 관심 등록 수 행)를 Map으로 변환
+    private Map<Long, Long> toCountMap(List<PerformanceInterestCount> rows) {
         return rows.stream()
-                .collect(Collectors.toMap(row -> (Long) row[0], row -> (Long) row[1]));
+                .collect(Collectors.toMap(PerformanceInterestCount::performanceId, PerformanceInterestCount::interestCount));
     }
 }

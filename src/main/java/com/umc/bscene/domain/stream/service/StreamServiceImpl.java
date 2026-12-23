@@ -51,6 +51,7 @@ import com.umc.bscene.global.security.util.JwtUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.data.domain.PageRequest;
@@ -313,15 +314,30 @@ public class StreamServiceImpl implements StreamService {
         validateActiveBandMatches(userId, audioStream);
 
         String path = audioStream.getPath();
-        audioStream.close(viewerCountOf(audioStream.getId()));  // 종료 + 시청자 수 스냅샷
+        closeLive(audioStream);                                 // 종료 + 커밋 후 알림·kick (자동 종료와 같은 경로)
         redisTemplate.delete(LIVE_KEY_PREFIX + path);           // Redis도 정리
         redisTemplate.delete(LIVE_MISS_KEY_PREFIX + path);      // 미검출 카운트도 정리
-        redisTemplate.delete(MEMBER_PRESENCE_KEY_PREFIX + streamId);   // 진행자 프레젠스 정리 (종료 후 /members는 빈 목록)
+    }
+
+    /*
+     * 라이브 종료 공통 처리. 수동 종료(closeStream)와 자동 종료(syncLiveState의 송출 끊김 확정,
+     * closeAbandonedLives의 방치 라이브 정리)가 모두 이 메서드를 타므로, 어떤 경로로 끝나도
+     * 팬·공동 진행자가 채팅(live-ended)과 SSE(liveEnded)로 종료를 알 수 있다.
+     *
+     * live:/live-miss: 키는 경로마다 정리 시점이 달라(폴러는 라이브 레코드가 없어도 지워야 한다) 호출부가 맡는다.
+     * 반드시 트랜잭션 안에서 호출한다: 상태 변경은 커밋에 실리고, 알림·kick은 커밋된 뒤에만 나간다
+     */
+    private void closeLive(AudioStream stream) {
+        Long liveId = stream.getId();
+        String path = stream.getPath();
+
+        stream.close(viewerCountOf(liveId));                            // 종료 + 시청자 수 스냅샷
+        redisTemplate.delete(MEMBER_PRESENCE_KEY_PREFIX + liveId);     // 진행자 프레젠스 정리 (종료 후 /members는 빈 목록)
 
         // 진행자 개인 WHIP 세션들 정리 대상. 메인 path는 믹서(RTSP) 소스라 webrtc kick의 대상이 아니며,
         // 멤버 path가 사라지면 믹서가 스스로 송출을 멈춘다
         List<String> memberPaths = streamMemberRepository
-                .findAllByAudioStream_IdAndStatus(streamId, StreamMemberStatus.ACCEPTED).stream()
+                .findAllByAudioStream_IdAndStatus(liveId, StreamMemberStatus.ACCEPTED).stream()
                 .map(StreamMember::getPath)
                 .filter(Objects::nonNull)
                 .toList();
@@ -329,9 +345,22 @@ public class StreamServiceImpl implements StreamService {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
+                // 알림을 kick보다 먼저 보낸다. kick은 MediaMTX 호출이라 응답이 늦으면 path당 수 초가 걸리고,
+                // 자동 종료는 공용 스케줄러 스레드에서 돌기 때문에 그만큼 종료 알림이 밀리지 않게 한다
+                liveChatRoomCloser.close(liveId);              // 채팅 system.event live-ended 전송 후 방 닫기
+                viewerSsePresence.notifyLiveEnded(liveId);     // SSE liveEnded 전송 후 구독 연결 닫기 (보기 전용 포함)
+
                 kickPublisher(path);
                 memberPaths.forEach(memberPath -> kickPublisher(memberPath));
-                liveChatRoomCloser.close(streamId);
+
+                // kick 직전의 폴링 스냅샷이 ZADD로 진행자 프레젠스를 되살리는 창을 좁히기 위한 재제거 (leaveRoom과 같은 이유).
+                // afterCommit 예외는 격리되지 않아 같은 트랜잭션에서 닫힌 다른 라이브의 종료 알림까지 막으므로 여기서 삼킨다
+                // (남은 프레젠스는 송출이 끊겨 MEMBER_STALE_SECONDS 안에 스윕된다)
+                try {
+                    redisTemplate.delete(MEMBER_PRESENCE_KEY_PREFIX + liveId);
+                } catch (DataAccessException e) {
+                    log.warn("라이브 종료 후 진행자 프레젠스 재정리 실패 liveId={}", liveId, e);
+                }
             }
         });
     }
@@ -988,7 +1017,12 @@ public class StreamServiceImpl implements StreamService {
                 redisTemplate.delete(LIVE_MISS_KEY_PREFIX + path);
 
                 // FE에서 마이크 온오프는 따로. 오프 시 무음 송출
-                audioStreamRepository.findByPath(path).ifPresent(s -> s.close(viewerCountOf(s.getId())));
+                // 수동 종료와 같은 종료 처리(채팅·SSE 종료 알림, 남은 WHIP kick)를 탄다. 이미 닫힌 라이브는 건너뛴다 —
+                // 수동 종료 직후 믹서가 멈추기 전에 폴링이 live: 키를 되살렸다가 여기로 오면,
+                // 종료 시각·시청자 수 스냅샷을 덮어쓰고 종료 알림을 다시 보내게 되기 때문
+                audioStreamRepository.findByPath(path)
+                        .filter(s -> s.getStatus() == StreamStatus.OPEN)
+                        .ifPresent(this::closeLive);
             }
         }
 
@@ -1059,6 +1093,25 @@ public class StreamServiceImpl implements StreamService {
         } catch (NumberFormatException e) {
             log.warn("진행자 프레젠스 키에서 liveId 파싱 실패: {}", key);
             return Optional.empty();
+        }
+    }
+
+    /*
+     * 시작(OPEN 전환) 후 유예 시간이 지나도록 live: 키가 없는(송출이 확인되지 않는) 라이브를 닫는다.
+     * StreamCleanupScheduler가 호출하며, 종료 처리는 수동 종료·폴러와 같은 closeLive를 탄다
+     */
+    @Override
+    @Transactional
+    public void closeAbandonedLives(LocalDateTime startedBefore) {
+        List<AudioStream> candidates =
+                audioStreamRepository.findByStatusAndStartedAtBefore(StreamStatus.OPEN, startedBefore);
+
+        for (AudioStream stream : candidates) {
+            // live: 키가 살아 있으면 송출 중이거나 syncLiveState의 미검출 유예 중이므로 건드리지 않는다
+            if (Boolean.TRUE.equals(redisTemplate.hasKey(LIVE_KEY_PREFIX + stream.getPath())))
+                continue;
+
+            closeLive(stream);
         }
     }
 

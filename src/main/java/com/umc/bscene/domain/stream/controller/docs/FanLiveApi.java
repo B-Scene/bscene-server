@@ -225,7 +225,10 @@ public interface FanLiveApi {
             description = "현재 시청자 수를 최초 한 번과 입·퇴장 시에 viewerCount 이벤트로 전송합니다. "
                     + "15초마다 ping 주석을 보냅니다. SSE 클라이언트에서 Accept: text/event-stream으로 구독하세요. "
                     + "공동 송출 요청 이벤트 coHostUpgradeRequested는 송출자에게, 수락 이벤트 coHostUpgradeAccepted는 요청자에게 전송합니다. "
-                    + "진행자에게는 coPublishersChanged로 본인을 제외한 전체 진행자 목록을 보냅니다.",
+                    + "진행자에게는 coPublishersChanged로 본인을 제외한 전체 진행자 목록을 보냅니다. "
+                    + "라이브가 끝나면 watchOnly 구독을 포함한 모든 구독자에게 liveEnded를 보낸 뒤 연결을 닫습니다. "
+                    + "송출자의 종료 요청뿐 아니라 송출이 끊기거나 시작되지 않아 서버가 라이브를 자동 종료한 경우에도 같은 이벤트를 보냅니다. "
+                    + "liveEnded를 받으면 EventSource를 닫으세요. 종료된 라이브를 다시 구독하면 404를 반환합니다.",
             security = @SecurityRequirement(name = "bearerAuth"), responses = {
             @ApiResponse(responseCode = "200", description = "시청자 수 이벤트 스트림", content = @Content(
                     mediaType = "text/event-stream", schema = @Schema(type = "string"),
@@ -253,6 +256,11 @@ public interface FanLiveApi {
                         @ExampleObject(name = "진행자 목록 갱신", value = """
                             event:coPublishersChanged
                             data:[{"userId":2,"whepUrl":"https://media.example.com/rtc/9a437c83-c1e7-4d35-8ef0-fbca9cdf3764-m12/whep"}]
+
+                            """),
+                        @ExampleObject(name = "라이브 종료", value = """
+                            event:liveEnded
+                            data:{"liveId":1}
 
                             """)
                     })),

@@ -8,10 +8,14 @@ import com.umc.bscene.domain.band.entity.Band;
 import com.umc.bscene.domain.band.enums.BandStatus;
 import com.umc.bscene.domain.band.repository.BandRepository;
 import com.umc.bscene.domain.band.service.BandRecommendationService;
+import com.umc.bscene.domain.follow.dto.BandFollowerCount;
 import com.umc.bscene.domain.follow.repository.FollowRepository;
 import com.umc.bscene.domain.performance.enums.PerformanceStatus;
 import com.umc.bscene.domain.performance.repository.PerformanceRepository;
+import com.umc.bscene.domain.post.dto.BandLatestActivity;
 import com.umc.bscene.domain.post.repository.PostRepository;
+import com.umc.bscene.domain.recommendation.dto.BandExposure;
+import com.umc.bscene.domain.recommendation.dto.BandLastInteraction;
 import com.umc.bscene.domain.recommendation.entity.BandSimilarity;
 import com.umc.bscene.domain.recommendation.event.BandRecommendationExposedEvent;
 import com.umc.bscene.domain.recommendation.repository.BandInteractionRepository;
@@ -210,17 +214,17 @@ public class BandRecommendationServiceV2Impl implements BandRecommendationServic
         Map<Long, LocalDateTime> latestActivityAtByBandId = candidateIds.isEmpty()
                 ? Map.of()
                 : postRepository.findLatestActivityAtByBandIds(candidateIds).stream()
-                        .collect(Collectors.toMap(row -> (Long) row[0], row -> (LocalDateTime) row[1]));
+                        .collect(Collectors.toMap(BandLatestActivity::bandId, BandLatestActivity::latestActivityAt));
 
         LocalDateTime followGrowthSince = LocalDateTime.now().minusDays(RECENT_FOLLOWER_GROWTH_DAYS);
         Map<Long, Long> followerCountByBandId = candidateIds.isEmpty()
                 ? Map.of()
                 : followRepository.countFollowersByBandIds(candidateIds).stream()
-                        .collect(Collectors.toMap(row -> (Long) row[0], row -> (Long) row[1]));
+                        .collect(Collectors.toMap(BandFollowerCount::bandId, BandFollowerCount::followerCount));
         Map<Long, Long> recentFollowerCountByBandId = candidateIds.isEmpty()
                 ? Map.of()
                 : followRepository.countRecentFollowersByBandIdIn(candidateIds, followGrowthSince).stream()
-                        .collect(Collectors.toMap(row -> (Long) row[0], row -> (Long) row[1]));
+                        .collect(Collectors.toMap(BandFollowerCount::bandId, BandFollowerCount::followerCount));
 
         // 이번 추천 후보군 내 최댓값 기준으로 인기도 로그 캡을 동적으로 산출 (팔로우 데이터 규모에 따라 자동 스케일)
         long maxFollowerCount = followerCountByBandId.values().stream().mapToLong(Long::longValue).max().orElse(0L);
@@ -350,7 +354,7 @@ public class BandRecommendationServiceV2Impl implements BandRecommendationServic
         }
 
         LocalDateTime since = LocalDateTime.now().minusDays(EXPOSURE_FATIGUE_LOOKBACK_DAYS);
-        List<Object[]> exposureRows = bandRecommendationLogRepository
+        List<BandExposure> exposureRows = bandRecommendationLogRepository
                 .findRecentVisibleExposures(userId, candidateIds, EXPOSURE_VISIBLE_POSITION_LIMIT, since);
         if (exposureRows.isEmpty()) {
             return Map.of();
@@ -358,17 +362,17 @@ public class BandRecommendationServiceV2Impl implements BandRecommendationServic
 
         Map<Long, LocalDateTime> lastInteractedAtByBandId = bandInteractionRepository
                 .findLastInteractedAtByUserIdAndBandIdIn(userId, candidateIds).stream()
-                .filter(row -> row[1] != null)
-                .collect(Collectors.toMap(row -> (Long) row[0], row -> (LocalDateTime) row[1]));
+                .filter(row -> row.lastInteractedAt() != null)
+                .collect(Collectors.toMap(BandLastInteraction::bandId, BandLastInteraction::lastInteractedAt));
 
         Map<Long, Set<LocalDate>> exposureDaysByBandId = exposureRows.stream()
                 .filter(row -> {
-                    LocalDateTime lastInteractedAt = lastInteractedAtByBandId.get((Long) row[0]);
-                    return lastInteractedAt == null || ((LocalDateTime) row[1]).isAfter(lastInteractedAt);
+                    LocalDateTime lastInteractedAt = lastInteractedAtByBandId.get(row.bandId());
+                    return lastInteractedAt == null || row.exposedAt().isAfter(lastInteractedAt);
                 })
                 .collect(Collectors.groupingBy(
-                        row -> (Long) row[0],
-                        Collectors.mapping(row -> ((LocalDateTime) row[1]).toLocalDate(), Collectors.toSet())));
+                        BandExposure::bandId,
+                        Collectors.mapping(row -> row.exposedAt().toLocalDate(), Collectors.toSet())));
 
         LocalDate today = LocalDate.now();
         Map<Long, Double> penaltyByBandId = new HashMap<>();

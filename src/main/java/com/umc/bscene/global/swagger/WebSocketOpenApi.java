@@ -70,6 +70,8 @@ public final class WebSocketOpenApi {
             
             `system.event · live-ended`
             
+            라이브가 끝나면 이 프레임을 보낸 뒤 연결을 정상 종료(1000)합니다. 송출자의 종료 요청뿐 아니라 송출이 끊기거나 시작되지 않아 서버가 라이브를 자동 종료한 경우에도 보냅니다.
+            
             ```json
             {"type":"system.event","id":null,"data":{"event":"live-ended"},"clientMsgId":null,"timeStamp":"2026-07-22 20:35:00"}
             ```

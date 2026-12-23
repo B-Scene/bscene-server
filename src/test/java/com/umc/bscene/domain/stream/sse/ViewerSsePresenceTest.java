@@ -1,6 +1,7 @@
 package com.umc.bscene.domain.stream.sse;
 
 import com.umc.bscene.domain.stream.dto.response.CoHostUpgradeEvent;
+import com.umc.bscene.domain.stream.dto.response.LiveEndedEvent;
 import com.umc.bscene.domain.stream.dto.response.StreamRoomResponse;
 import com.umc.bscene.domain.stream.entity.AudioStream;
 import com.umc.bscene.domain.stream.enums.StreamStatus;
@@ -424,6 +425,22 @@ class ViewerSsePresenceTest {
 
             verify(registry).sendToUsers(LIVE_ID, List.of(20L), "coHostUpgradeAccepted", event);
             verify(registry, never()).broadcast(anyLong(), anyLong());
+        }
+    }
+
+    @Nested
+    @DisplayName("notifyLiveEnded - 라이브 종료 알림")
+    class LiveEnded {
+
+        @Test
+        @DisplayName("방 전체(보기 전용 포함)에 liveId를 담은 liveEnded를 보내고 연결을 닫는다")
+        void sendsLiveEndedToWholeRoomAndCloses() {
+            presence.notifyLiveEnded(LIVE_ID);
+
+            verify(registry).sendAndCloseRoom(LIVE_ID, "liveEnded", new LiveEndedEvent(LIVE_ID));
+            // 종료 시점에 카운트를 다시 브로드캐스트하거나 프레젠스를 건드리지 않는다
+            verify(registry, never()).broadcast(anyLong(), anyLong());
+            verifyNoInteractions(redisTemplate);
         }
     }
 }
