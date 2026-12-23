@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-// V59: report_history 중복 정리 후 (라이브, 신고자, 대상) unique 제약 추가
+// V63: report_history 중복 정리 후 (라이브, 신고자, 대상) unique 제약 추가
 class ReportHistoryMigrationTest {
 
     @Test
@@ -32,7 +32,7 @@ class ReportHistoryMigrationTest {
             statement.execute("INSERT INTO report_history VALUES (5, 2, 10, 20, 'ABUSE')");
         }
 
-        migrateFromVersion58(url);
+        migrateFromVersion62(url);
 
         try (Connection connection = DriverManager.getConnection(url, "sa", "");
              Statement statement = connection.createStatement()) {
@@ -55,7 +55,7 @@ class ReportHistoryMigrationTest {
             statement.execute("INSERT INTO report_history VALUES (1, 1, 10, 20, 'ABUSE')");
         }
 
-        assertThatCode(() -> migrateFromVersion58(url)).doesNotThrowAnyException();
+        assertThatCode(() -> migrateFromVersion62(url)).doesNotThrowAnyException();
 
         try (Connection connection = DriverManager.getConnection(url, "sa", "");
              Statement statement = connection.createStatement()) {
@@ -85,11 +85,11 @@ class ReportHistoryMigrationTest {
         return ids;
     }
 
-    private void migrateFromVersion58(String url) {
+    private void migrateFromVersion62(String url) {
         Flyway.configure()
                 .dataSource(url, "sa", "")
                 .baselineOnMigrate(true)
-                .baselineVersion("58")
+                .baselineVersion("62")
                 .load()
                 .migrate();
     }

@@ -158,8 +158,8 @@ public class SessionRecruitmentQueryServiceImpl implements SessionRecruitmentQue
                 .bandId(recruitment.getBand().getId())
                 .bandName(recruitment.getBand().getName())
                 .bandProfileImageUrl(recruitment.getBand().getProfileImageUrl())
-                .bandGenre(recruitment.getBand().getGenre().getName())
-                .bandRegion(recruitment.getBand().getRegion().getName())
+                .bandGenres(recruitment.getBand().getGenreNames())
+                .bandRegions(recruitment.getBand().getRegionNames())
                 .build();
     }
 
@@ -173,8 +173,8 @@ public class SessionRecruitmentQueryServiceImpl implements SessionRecruitmentQue
                 .bandId(recruitment.getBand().getId())
                 .recruitmentTitle(recruitment.getRecruitmentTitle())
                 .bandName(recruitment.getBand().getName())
-                .bandGenre(recruitment.getBand().getGenre().getName())
-                .bandRegion(recruitment.getBand().getRegion().getName())
+                .bandGenres(recruitment.getBand().getGenreNames())
+                .bandRegions(recruitment.getBand().getRegionNames())
                 .postedAgo(calculatePostedAgo(recruitment.getCreatedAt(), now))
                 .summary(recruitment.getSummary())
                 .part(recruitment.getPart())
@@ -244,8 +244,8 @@ public class SessionRecruitmentQueryServiceImpl implements SessionRecruitmentQue
                         .dDay(calculateDDay(recruitment.getDeadlineAt().toLocalDate()))
                         .recruitmentTitle(recruitment.getRecruitmentTitle())
                         .bandName(band.getName())
-                        .bandGenre(band.getGenre().getName())
-                        .bandRegion(band.getRegion().getName())
+                        .bandGenres(band.getGenreNames())
+                        .bandRegions(band.getRegionNames())
                         .postedAgo(calculatePostedAgo(recruitment.getCreatedAt(), now))
                         .summary(recruitment.getSummary())
                         .build())

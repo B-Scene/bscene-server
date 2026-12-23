@@ -28,6 +28,7 @@ import com.umc.bscene.global.security.dto.response.OAuthResponse;
 import com.umc.bscene.global.security.entity.AuthMember;
 import com.umc.bscene.global.security.entity.OAuthMember;
 import com.umc.bscene.global.security.util.JwtUtil;
+import com.umc.bscene.global.util.SuccessEventLog;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.beans.factory.ObjectProvider;
@@ -241,6 +242,9 @@ public class OauthService {
         if (provider == SocialProvider.APPLE) {
             appleCredentials.getObject().attachSignup(signupToken, savedUser);
         }
+
+        // 가입 완료 이벤트. 이 트랜잭션이 커밋된 뒤에만 기록되므로, 아래 토큰 발급이 실패해 롤백되면 남지 않는다
+        SuccessEventLog.signupCompleted(savedUser.getId(), provider.name());
 
         return login(savedUser);
     }

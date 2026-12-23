@@ -43,6 +43,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import java.util.HashSet;
+import java.util.Set;
 
 @ExtendWith(MockitoExtension.class)
 class ChatRoomServiceTest {
@@ -461,8 +463,8 @@ class ChatRoomServiceTest {
         Band band = Band.builder()
                 .owner(recipient)
                 .name("테스트 밴드")
-                .genre(Genre.HARD_ROCK)
-                .region(Region.SEOUL)
+                .genres(new HashSet<>(Set.of(Genre.HARD_ROCK)))
+                .regions(new HashSet<>(Set.of(Region.SEOUL)))
                 .build();
         SessionRecruitment recruitment = SessionRecruitment.builder()
                 .sessionRecruitmentId(recruitmentId)

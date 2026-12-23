@@ -57,6 +57,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
+import com.umc.bscene.global.security.oauth.kakao.KakaoUnlinkClient;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -69,6 +70,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * 회원 탈퇴 통합 테스트 (H2).
@@ -104,6 +107,11 @@ class UserWithdrawalIntegrationTest {
         @Bean
         AppleCredentialService appleCredentialService() {
             return mock(AppleCredentialService.class);
+        }
+
+        @Bean
+        KakaoUnlinkClient kakaoUnlinkClient() {
+            return mock(KakaoUnlinkClient.class);
         }
 
         @Bean
@@ -218,6 +226,8 @@ class UserWithdrawalIntegrationTest {
         assertThat(withdrawn.getStatus()).isEqualTo(UserStatus.DELETED);
         assertThat(withdrawn.getName()).isEqualTo(User.WITHDRAWN_NAME);
         assertThat(withdrawn.getDeletedAt()).isNotNull();
+        assertThat(withdrawn.getBirthDate()).isNull();
+        assertThat(withdrawn.getGender()).isNull();
 
         assertThat(em.find(Band.class, handedOver.getId()).getOwner().getId()).isEqualTo(successor.getId());
 
@@ -291,7 +301,7 @@ class UserWithdrawalIntegrationTest {
 
     private static Band band(String name, User owner) {
         return Band.builder()
-                .owner(owner).name(name).genre(Genre.INDIE).region(Region.SEOUL).status(BandStatus.ACCEPTED)
+                .owner(owner).name(name).genres(new HashSet<>(Set.of(Genre.INDIE))).regions(new HashSet<>(Set.of(Region.SEOUL))).status(BandStatus.ACCEPTED)
                 .build();
     }
 

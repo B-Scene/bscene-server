@@ -27,6 +27,7 @@ import org.springframework.data.domain.PageRequest;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -226,8 +227,8 @@ class StreamReplayRepositoryTest {
             return bandRepository.save(Band.builder()
                     .owner(owner)
                     .name("band")
-                    .genre(Genre.INDIE)
-                    .region(Region.SEOUL)
+                    .genres(Set.of(Genre.INDIE))
+                    .regions(Set.of(Region.SEOUL))
                     .status(BandStatus.ACCEPTED)
                     .build()).getId();
         }

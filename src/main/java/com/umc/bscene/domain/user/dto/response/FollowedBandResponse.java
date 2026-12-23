@@ -17,8 +17,8 @@ public record FollowedBandResponse(
     public record FollowedBandItem(
             Long bandId,
             String name,
-            Genre genre,
-            Region region,
+            List<Genre> genres,
+            List<Region> regions,
             String profileImageUrl,
             long followerCount                  // 밴드의 전체 팔로워 수
     ) {

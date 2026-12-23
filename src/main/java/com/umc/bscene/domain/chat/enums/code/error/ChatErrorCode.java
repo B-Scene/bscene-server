@@ -13,6 +13,13 @@ import static com.umc.bscene.global.constant.StaticValue.NOT_FOUND;
 @RequiredArgsConstructor
 public enum ChatErrorCode implements BaseResponseCode {
 
+    MESSAGE_RATE_LIMITED("CHAT429_1", 429, "전송 간격 또는 횟수 제한을 초과해 이 대화에서 10분간 채팅이 제한됩니다."),
+    MESSAGE_REPEATED("CHAT429_2", 429, "반복 메시지로 인해 이 대화에서 10분간 채팅이 제한됩니다."),
+    MESSAGE_LINK_BLOCKED("CHAT403_6", FORBIDDEN, "링크 전송으로 인해 이 대화에서 10분간 채팅이 제한됩니다."),
+    MESSAGE_PROFANITY_BLOCKED("CHAT403_7", FORBIDDEN, "비속어 사용으로 인해 이 대화에서 10분간 채팅이 제한됩니다."),
+    CHAT_TEMPORARILY_MUTED("CHAT429_3", 429, "이 대화에서 일시적으로 채팅 전송이 제한되어 있습니다."),
+    MODERATION_UNAVAILABLE("CHAT503_1", 503, "채팅 검사 서비스를 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도해주세요."),
+
     INVALID_CHAT_CONTEXT("CHAT400_1", BAD_REQUEST, "채팅 시작 정보를 확인해주세요."),
     SELF_CHAT_NOT_ALLOWED("CHAT400_2", BAD_REQUEST, "본인에게 쪽지를 보낼 수 없습니다."),
     DM_INVALID_FRAME("CHAT400_3", BAD_REQUEST, "쪽지 요청 형식이 올바르지 않습니다."),

@@ -46,6 +46,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.util.HashSet;
+import java.util.Set;
 
 @ExtendWith(MockitoExtension.class)
 class BandVerifyServiceTest {
@@ -104,8 +106,8 @@ class BandVerifyServiceTest {
                 .id(id)
                 .owner(User.builder().id(REQUESTER_ID).build())
                 .name("밴드" + id)
-                .genre(Genre.INDIE)
-                .region(Region.SEOUL)
+                .genres(new HashSet<>(Set.of(Genre.INDIE)))
+                .regions(new HashSet<>(Set.of(Region.SEOUL)))
                 .status(BandStatus.PENDING)
                 .build();
     }
@@ -115,8 +117,8 @@ class BandVerifyServiceTest {
                 .id(id)
                 .owner(User.builder().id(ownerId).build())
                 .name(name)
-                .genre(Genre.INDIE)
-                .region(Region.SEOUL)
+                .genres(new HashSet<>(Set.of(Genre.INDIE)))
+                .regions(new HashSet<>(Set.of(Region.SEOUL)))
                 .status(BandStatus.ACCEPTED)
                 .build();
     }
@@ -264,6 +266,25 @@ class BandVerifyServiceTest {
 
         fireAfterCommit();
         verify(notifyPort).notify(eq(REQUESTER_ID), any());
+    }
+
+    @Test
+    void reject_밴드_사진이_있으면_삭제_후보로_넘긴다() {
+        Band band = Band.builder()
+                .id(BAND_ID)
+                .owner(User.builder().id(REQUESTER_ID).build())
+                .name("밴드" + BAND_ID)
+                .genres(new HashSet<>(Set.of(Genre.INDIE)))
+                .regions(new HashSet<>(Set.of(Region.SEOUL)))
+                .profileImageUrl("https://media.example.com/band_profile/a.jpg")
+                .status(BandStatus.PENDING)
+                .build();
+        when(bandCreationRequestRepository.findPendingById(REQUEST_ID)).thenReturn(Optional.of(request(band)));
+
+        service.reject(REQUEST_ID, "실존 확인 불가", PROCESSED_BY);
+
+        verify(eventPublisher).publishEvent(new com.umc.bscene.global.media.event.MediaReleasedEvent(
+                java.util.List.of("https://media.example.com/band_profile/a.jpg")));
     }
 
     @Test

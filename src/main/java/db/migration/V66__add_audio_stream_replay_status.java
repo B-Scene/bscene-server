@@ -18,7 +18,7 @@ import java.sql.Statement;
  * - 행은 없지만 등록 완료 알림을 보낸 라이브 → EXPIRED: 완료 후 보관 기간(72시간)이 지나 삭제된 다시보기
  * - 그 외 → NONE. 배포 시점에 행 없이 업로드 중이던 라이브는 완료 판정 때 NONE에서 바로 READY로 바뀐다
  */
-public class V62__add_audio_stream_replay_status extends BaseJavaMigration {
+public class V66__add_audio_stream_replay_status extends BaseJavaMigration {
 
     private static final String STATUS_COLUMN = "replay_status";
 

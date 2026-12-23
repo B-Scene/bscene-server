@@ -96,7 +96,12 @@ public interface SessionRecruitmentApi {
             @ApiResponse(responseCode = "404", description = "대상 없음", content = @Content(
                     mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = {
                             @ExampleObject(name = "BAND404_2", ref = "#/components/examples/BAND404_2")
-                    }))
+                    })),
+            @ApiResponse(responseCode = "409", description = "같은 내용을 방금 등록함 (10초 안 중복 등록)",
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(implementation = ErrorResponse.class), examples = {
+                                    @ExampleObject(name = "COMMON_409_2", ref = "#/components/examples/COMMON_409_2")
+                            }))
     })
     SuccessResponse<SessionRecruitmentCreateResponse> createSessionRecruitment(
             @Parameter(hidden = true) AuthMember authMember,
@@ -130,8 +135,8 @@ public interface SessionRecruitmentApi {
                                         "bandId": 1,
                                         "bandName": "APPLES",
                                         "bandProfileImageUrl": "https://bucket.s3.ap-northeast-2.amazonaws.com/band/apple.png",
-                                        "bandGenre": "인디",
-                                        "bandRegion": "서울"
+                                        "bandGenres": ["인디"],
+                                        "bandRegions": ["서울"]
                                       },
                                       "timeStamp": "2026-07-21 14:56:19"
                                     }
@@ -173,8 +178,8 @@ public interface SessionRecruitmentApi {
                                             "isInterested": true,
                                             "recruitmentTitle": "드럼 세션 모집",
                                             "bandName": "APPLES",
-                                            "bandGenre": "인디",
-                                            "bandRegion": "서울",
+                                            "bandGenres": ["인디"],
+                                            "bandRegions": ["서울"],
                                             "postedAgo": 0,
                                             "summary": "함께 공연할 드러머를 모집합니다.",
                                             "part": "드럼",
@@ -188,8 +193,8 @@ public interface SessionRecruitmentApi {
                                             "isInterested": true,
                                             "recruitmentTitle": "드럼 세션 모집",
                                             "bandName": "WAVY",
-                                            "bandGenre": "인디",
-                                            "bandRegion": "서울",
+                                            "bandGenres": ["인디"],
+                                            "bandRegions": ["서울"],
                                             "postedAgo": 1,
                                             "summary": "함께 공연할 드러머를 모집합니다.",
                                             "part": "드럼",
@@ -203,8 +208,8 @@ public interface SessionRecruitmentApi {
                                             "isInterested": true,
                                             "recruitmentTitle": "드럼 세션 모집",
                                             "bandName": "APPLES",
-                                            "bandGenre": "인디",
-                                            "bandRegion": "서울",
+                                            "bandGenres": ["인디"],
+                                            "bandRegions": ["서울"],
                                             "postedAgo": 3,
                                             "summary": "함께 공연할 드러머를 모집합니다.",
                                             "part": "드럼",
@@ -394,8 +399,8 @@ public interface SessionRecruitmentApi {
                                             "isInterested": true,
                                             "recruitmentTitle": "드럼 세션 구합니다",
                                             "bandName": "WAVY",
-                                            "bandGenre": "인디",
-                                            "bandRegion": "서울",
+                                            "bandGenres": ["인디"],
+                                            "bandRegions": ["서울"],
                                             "postedAgo": 2,
                                             "summary": "장기적으로 함께 활동할 드러머를 찾습니다. 라이브와 앨범 작업 경험자 우대",
                                             "part": "드럼",
@@ -409,8 +414,8 @@ public interface SessionRecruitmentApi {
                                             "isInterested": true,
                                             "recruitmentTitle": "공연 객원 기타 모집",
                                             "bandName": "새벽공방",
-                                            "bandGenre": "포크록",
-                                            "bandRegion": "서울",
+                                            "bandGenres": ["포크록"],
+                                            "bandRegions": ["서울"],
                                             "postedAgo": 5,
                                             "summary": "공연에 함께할 객원 기타 세션을 모집합니다.",
                                             "part": "기타",
@@ -472,8 +477,8 @@ public interface SessionRecruitmentApi {
                                             "isInterested": false,
                                             "recruitmentTitle": "드럼 세션 모집",
                                             "bandName": "APPLEs",
-                                            "bandGenre": "etc",
-                                            "bandRegion": "서울",
+                                            "bandGenres": ["etc"],
+                                            "bandRegions": ["서울"],
                                             "postedAgo": 11,
                                             "summary": "함께 공연할 드러머를 모집합니다.",
                                             "part": "드럼",
@@ -487,8 +492,8 @@ public interface SessionRecruitmentApi {
                                             "isInterested": true,
                                             "recruitmentTitle": "공연 객원 기타 모집합니다",
                                             "bandName": "APPLEs",
-                                            "bandGenre": "etc",
-                                            "bandRegion": "서울",
+                                            "bandGenres": ["etc"],
+                                            "bandRegions": ["서울"],
                                             "postedAgo": 12,
                                             "summary": "함께 공연할 드러머를 모집합니다.",
                                             "part": "드럼",

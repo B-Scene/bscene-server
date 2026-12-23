@@ -48,7 +48,7 @@ class ReplayStatusMigrationTest {
         Flyway.configure()
                 .dataSource(URL, "sa", "")
                 .baselineOnMigrate(true)
-                .baselineVersion("61")
+                .baselineVersion("65")
                 .load()
                 .migrate();
 

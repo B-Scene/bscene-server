@@ -263,6 +263,7 @@ public interface PostCommentApi {
                     })),
             @ApiResponse(responseCode = "404", description = "대상 없음", content = @Content(
                     mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = {
+                            @ExampleObject(name = "POST404_1", ref = "#/components/examples/POST404_1"),
                             @ExampleObject(name = "POST404_2", ref = "#/components/examples/POST404_2")
                     }))
     })
