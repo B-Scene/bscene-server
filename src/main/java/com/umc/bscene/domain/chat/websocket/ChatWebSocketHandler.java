@@ -11,6 +11,7 @@ import com.umc.bscene.domain.chat.dto.response.ChatWebSocketPushFrame;
 import com.umc.bscene.domain.chat.dto.response.ChatWebSocketErrorData;
 import com.umc.bscene.domain.chat.dto.response.ChatWebSocketSystemEventData;
 import com.umc.bscene.domain.chat.exception.ChatException;
+import com.umc.bscene.domain.chat.moderation.ChatModerationException;
 import com.umc.bscene.domain.chat.enums.code.error.ChatErrorCode;
 import com.umc.bscene.domain.chat.service.ChatMessageService;
 import com.umc.bscene.global.exception.BaseException;
@@ -73,6 +74,8 @@ public class ChatWebSocketHandler extends TextWebSocketHandler implements SubPro
                     message.getPayload(), ChatWebSocketFrame.class);
             clientMsgId = frame.clientMsgId();
             handleFrame(session, userId, frame);
+        } catch (ChatModerationException exception) {
+            sendError(session, userId, clientMsgId, exception.getBaseResponseCode(), exception.getRetryAfterSeconds());
         } catch (BaseException exception) {
             sendError(session, userId, clientMsgId, exception.getBaseResponseCode());
         } catch (JsonProcessingException | IllegalArgumentException exception) {
@@ -127,10 +130,15 @@ public class ChatWebSocketHandler extends TextWebSocketHandler implements SubPro
             String clientMsgId,
             BaseResponseCode errorCode
     ) {
+        sendError(session, userId, clientMsgId, errorCode, null);
+    }
+
+    private void sendError(WebSocketSession session, Long userId, String clientMsgId,
+                           BaseResponseCode errorCode, Long retryAfterSeconds) {
         ChatWebSocketPushFrame errorFrame = new ChatWebSocketPushFrame(
                 "system.error",
                 null,
-                new ChatWebSocketErrorData(errorCode.getCode(), errorCode.getMessage()),
+                new ChatWebSocketErrorData(errorCode.getCode(), errorCode.getMessage(), retryAfterSeconds),
                 clientMsgId,
                 LocalDateTime.now().format(DATE_TIME_FORMATTER)
         );

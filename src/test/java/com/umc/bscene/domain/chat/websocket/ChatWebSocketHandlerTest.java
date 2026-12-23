@@ -44,6 +44,22 @@ class ChatWebSocketHandlerTest {
     private ChatWebSocketHandler handler;
     private ObjectMapper objectMapper;
 
+    @Test
+    void returnsModerationReasonAndRetryTimeWithoutPushingMessage() throws Exception {
+        when(chatMessageService.send(eq(USER_ID), any(ChatMessageSendRequest.class)))
+                .thenThrow(new com.umc.bscene.domain.chat.moderation.ChatModerationException(
+                        com.umc.bscene.domain.chat.enums.code.error.ChatErrorCode.CHAT_TEMPORARILY_MUTED, 599L));
+        handler.handleTextMessage(session, new TextMessage("""
+                {"type":"dm.send","data":{"chatRoomId":10,"content":"hello"},
+                "clientMsgId":"550e8400-e29b-41d4-a716-446655440000"}
+                """));
+        JsonNode error = captureSentFrame();
+        assertEquals("CHAT429_3", error.get("data").get("code").asText());
+        assertEquals(599, error.get("data").get("retryAfterSeconds").asInt());
+        org.mockito.Mockito.verify(sessionRegistry, org.mockito.Mockito.never())
+                .sendToUser(any(), any());
+    }
+
     @BeforeEach
     void setUp() {
         handler = new ChatWebSocketHandler(sessionRegistry, chatMessageService);
