@@ -40,18 +40,18 @@ public class SessionRecruitmentUpdateRequest {
     @SessionRegionFormat
     private Region region;
 
-    @NotNull(message = "연습 일정은 필수입니다.")
+    @NotBlank(message = "연습 일정은 필수입니다.")
     @Size(max = 50, message = "연습 일정은 50자 이하여야 합니다.")
     private String practiceSchedule;
 
-    @NotNull(message = "연습 장소는 필수입니다.")
+    @NotBlank(message = "연습 장소는 필수입니다.")
     @Size(max = 50, message = "연습 장소는 50자 이하여야 합니다.")
     private String practicePlace;
 
     @NotNull(message = "모집 마감일은 필수입니다.")
     private LocalDateTime deadlineAt;
 
-    @NotNull(message = "지원 자격은 필수입니다.")
+    @NotBlank(message = "지원 자격은 필수입니다.")
     @Size(max = 500, message = "지원 자격은 500자 이하여야 합니다.")
     private String qualification;
 }

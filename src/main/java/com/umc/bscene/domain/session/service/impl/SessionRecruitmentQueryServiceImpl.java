@@ -66,7 +66,7 @@ public class SessionRecruitmentQueryServiceImpl implements SessionRecruitmentQue
             Long cursorId,
             Integer size
     ) {
-        int pageSize = size == null ? 10 : size;
+        int pageSize = size == null ? 10 : Math.max(1, Math.min(size, 50));
         PageRequest pageRequest = PageRequest.of(0, pageSize + 1);
         LocalDateTime now = LocalDateTime.now();
 
