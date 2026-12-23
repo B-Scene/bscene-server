@@ -18,6 +18,11 @@ import java.util.Optional;
 
 public interface SessionRecruitmentRepository extends JpaRepository<SessionRecruitment, Long> {
 
+    // Serialize submissions to the same recruitment before checking applicant-level duplicates.
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM SessionRecruitment r WHERE r.sessionRecruitmentId = :id AND r.deletedAt IS NULL")
+    Optional<SessionRecruitment> findForSubmission(@Param("id") Long id);
+
     // 기존: 단건 조회/수정/삭제용
     Optional<SessionRecruitment> findBySessionRecruitmentIdAndDeletedAtIsNull(Long sessionRecruitmentId);
 

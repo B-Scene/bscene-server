@@ -305,15 +305,15 @@ class SessionApplicationCommandServiceImplTest {
                 .build();
         SessionApplication application = application(DEFAULT_PURPOSE);
         when(recruitmentRepository
-                .findBySessionRecruitmentIdAndDeletedAtIsNull(20L))
+                .findForSubmission(20L))
                 .thenReturn(Optional.of(recruitment));
         when(applicationRepository
                 .findBySessionApplicationIdAndUserIdAndDeletedAtIsNull(
                         APPLICATION_ID, USER_ID
                 )).thenReturn(Optional.of(application));
         when(submissionRepository
-                .existsBySessionRecruitment_SessionRecruitmentIdAndSessionApplication_SessionApplicationIdAndStatusNot(
-                        20L, APPLICATION_ID, ApplicationStatus.CANCELED
+                .existsBySessionRecruitment_SessionRecruitmentIdAndSessionApplication_UserIdAndStatusNot(
+                        20L, USER_ID, ApplicationStatus.CANCELED
                 )).thenReturn(false);
         when(submissionRepository.save(any(SessionApplicationSubmission.class)))
                 .thenAnswer(invocation -> {
@@ -343,7 +343,7 @@ class SessionApplicationCommandServiceImplTest {
                 .deadlineAt(LocalDateTime.now().minusSeconds(1))
                 .build();
         when(recruitmentRepository
-                .findBySessionRecruitmentIdAndDeletedAtIsNull(20L))
+                .findForSubmission(20L))
                 .thenReturn(Optional.of(recruitment));
 
         assertThatThrownBy(
@@ -366,7 +366,7 @@ class SessionApplicationCommandServiceImplTest {
                 .deadlineAt(LocalDateTime.now().plusDays(1))
                 .build();
         when(recruitmentRepository
-                .findBySessionRecruitmentIdAndDeletedAtIsNull(20L))
+                .findForSubmission(20L))
                 .thenReturn(Optional.of(recruitment));
         when(bandMemberPort.getAcceptedMemberUserIds(5L)).thenReturn(List.of(999L, USER_ID));
 
@@ -389,7 +389,7 @@ class SessionApplicationCommandServiceImplTest {
                 .deadlineAt(LocalDateTime.now().plusDays(1))
                 .build();
         when(recruitmentRepository
-                .findBySessionRecruitmentIdAndDeletedAtIsNull(20L))
+                .findForSubmission(20L))
                 .thenReturn(Optional.of(recruitment));
 
         assertThatThrownBy(
@@ -411,19 +411,45 @@ class SessionApplicationCommandServiceImplTest {
         SessionRecruitment recruitment = openRecruitment();
         SessionApplication application = application(DEFAULT_PURPOSE);
         when(recruitmentRepository
-                .findBySessionRecruitmentIdAndDeletedAtIsNull(20L))
+                .findForSubmission(20L))
                 .thenReturn(Optional.of(recruitment));
         when(applicationRepository
                 .findBySessionApplicationIdAndUserIdAndDeletedAtIsNull(
                         APPLICATION_ID, USER_ID
                 )).thenReturn(Optional.of(application));
         when(submissionRepository
-                .existsBySessionRecruitment_SessionRecruitmentIdAndSessionApplication_SessionApplicationIdAndStatusNot(
-                        20L, APPLICATION_ID, ApplicationStatus.CANCELED
+                .existsBySessionRecruitment_SessionRecruitmentIdAndSessionApplication_UserIdAndStatusNot(
+                        20L, USER_ID, ApplicationStatus.CANCELED
                 )).thenReturn(true);
 
         assertThatThrownBy(
                 () -> service.submitApplication(USER_ID, 20L, APPLICATION_ID)
+        )
+                .isInstanceOf(SessionApplicationException.class)
+                .extracting("baseResponseCode")
+                .isEqualTo(SessionErrorCode.SESSION_APPLICATION_ALREADY_SUBMITTED);
+
+        verify(submissionRepository, never()).save(any());
+    }
+
+    @Test
+    void submitRejectsDifferentApplicationFromSameUser() {
+        SessionRecruitment recruitment = openRecruitment();
+        SessionApplication application = application(DEFAULT_PURPOSE);
+        when(recruitmentRepository
+                .findForSubmission(20L))
+                .thenReturn(Optional.of(recruitment));
+        when(applicationRepository
+                .findBySessionApplicationIdAndUserIdAndDeletedAtIsNull(
+                        999L, USER_ID
+                )).thenReturn(Optional.of(application));
+        when(submissionRepository
+                .existsBySessionRecruitment_SessionRecruitmentIdAndSessionApplication_UserIdAndStatusNot(
+                        20L, USER_ID, ApplicationStatus.CANCELED
+                )).thenReturn(true);
+
+        assertThatThrownBy(
+                () -> service.submitApplication(USER_ID, 20L, 999L)
         )
                 .isInstanceOf(SessionApplicationException.class)
                 .extracting("baseResponseCode")
@@ -438,15 +464,15 @@ class SessionApplicationCommandServiceImplTest {
         SessionRecruitment recruitment = openRecruitment();
         SessionApplication application = application(DEFAULT_PURPOSE);
         when(recruitmentRepository
-                .findBySessionRecruitmentIdAndDeletedAtIsNull(20L))
+                .findForSubmission(20L))
                 .thenReturn(Optional.of(recruitment));
         when(applicationRepository
                 .findBySessionApplicationIdAndUserIdAndDeletedAtIsNull(
                         APPLICATION_ID, USER_ID
                 )).thenReturn(Optional.of(application));
         when(submissionRepository
-                .existsBySessionRecruitment_SessionRecruitmentIdAndSessionApplication_SessionApplicationIdAndStatusNot(
-                        20L, APPLICATION_ID, ApplicationStatus.CANCELED
+                .existsBySessionRecruitment_SessionRecruitmentIdAndSessionApplication_UserIdAndStatusNot(
+                        20L, USER_ID, ApplicationStatus.CANCELED
                 )).thenReturn(false);
         when(submissionRepository.save(any(SessionApplicationSubmission.class)))
                 .thenAnswer(invocation -> {

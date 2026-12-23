@@ -62,6 +62,11 @@ public class BandMember extends BaseEntity {
         accept();
     }
 
+    public void acceptAsSession(BandMemberProfile profile) {
+        this.memberType = BandMemberType.SESSION;
+        acceptWithProfile(profile);
+    }
+
     public Boolean isMember() {
         return this.memberType.equals(BandMemberType.MEMBER);
     }

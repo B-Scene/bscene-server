@@ -105,9 +105,9 @@ where sas.applicationSubmissionId = :sasId
 
     void deleteAllBySessionApplication_SessionApplicationId(Long sessionApplicationId);
 
-    boolean existsBySessionRecruitment_SessionRecruitmentIdAndSessionApplication_SessionApplicationIdAndStatusNot(
+    boolean existsBySessionRecruitment_SessionRecruitmentIdAndSessionApplication_UserIdAndStatusNot(
             Long sessionRecruitmentId,
-            Long sessionApplicationId,
+            Long userId,
             ApplicationStatus status
     );
 

@@ -39,6 +39,10 @@ order by bm.id ASC
 
     Optional<BandMember> findByBand_IdAndUser_Id(Long bandId, Long userId);
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT bm FROM BandMember bm WHERE bm.band.id = :bandId AND bm.user.id = :userId")
+    Optional<BandMember> findForSessionRegistration(@Param("bandId") Long bandId, @Param("userId") Long userId);
+
     // 밴드 멤버 목록 조회용 - part 조회 시 N+1을 피하기 위해 bandMemberProfile을 함께 fetch
     // 초대 대기 중인 멤버는 bandMemberProfile이 없을 수 있으므로 LEFT JOIN FETCH 사용
     @Query("""
