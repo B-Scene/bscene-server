@@ -9,6 +9,7 @@ import com.umc.bscene.domain.stream.dto.response.StreamRoomResponse;
 import com.umc.bscene.domain.stream.dto.response.StreamSummaryResponse;
 import com.umc.bscene.domain.stream.entity.AudioStream;
 import com.umc.bscene.domain.stream.entity.mapper.StreamMember;
+import com.umc.bscene.domain.stream.enums.ReplayStatus;
 import com.umc.bscene.domain.stream.enums.StreamMemberStatus;
 import com.umc.bscene.domain.stream.enums.StreamStatus;
 import com.umc.bscene.domain.stream.enums.code.error.StreamErrorCode;
@@ -804,16 +805,40 @@ class StreamServiceImplRoomTest {
             assertThat(stream.getClosedAt()).isNotNull();
             assertThat(stream.getClosedViewerCount()).isEqualTo(7);
             verify(redisTemplate).delete("live:path-1");
+            verify(redisTemplate).delete("live-member:1");
 
             // 커밋 전에는 외부 부수효과가 일어나면 안 된다
             verify(mtxRestClient, never()).get();
             verifyNoInteractions(liveChatRoomCloser);
+            verify(viewerSsePresence, never()).notifyLiveEnded(anyLong());
             assertThat(TxSyncSupport.registeredCount()).isEqualTo(1);
 
             TxSyncSupport.triggerAfterCommit();
 
             verify(mtxRestClient).get();
             verify(liveChatRoomCloser).close(1L);
+            verify(viewerSsePresence).notifyLiveEnded(1L);
+            // kick 이후 폴링이 되살렸을 수 있는 진행자 프레젠스를 한 번 더 지운다
+            verify(redisTemplate, times(2)).delete("live-member:1");
+        }
+
+        @Test
+        @DisplayName("커밋 후 종료 알림(채팅·SSE)을 MediaMTX kick보다 먼저 보낸다")
+        void notifiesBeforeKick() {
+            AudioStream stream = StreamFixtures.stream(1L, 10L, 100L, StreamStatus.OPEN);
+            when(audioStreamRepository.findById(1L)).thenReturn(Optional.of(stream));
+            when(bandMemberPort.isActiveRegularMemberOfBand(100L, 10L)).thenReturn(true);
+            when(redisTemplate.opsForZSet()).thenReturn(zSetOperations);
+            when(zSetOperations.zCard("viewer:1")).thenReturn(0L);
+            stubMtxPathLookup("path-1", null);
+
+            service.closeStream(10L, 1L);
+            TxSyncSupport.triggerAfterCommit();
+
+            InOrder inOrder = inOrder(liveChatRoomCloser, viewerSsePresence, mtxRestClient);
+            inOrder.verify(liveChatRoomCloser).close(1L);
+            inOrder.verify(viewerSsePresence).notifyLiveEnded(1L);
+            inOrder.verify(mtxRestClient).get();
         }
 
         @Test
@@ -1694,6 +1719,28 @@ class StreamServiceImplRoomTest {
             assertThat(response.title()).isEqualTo("title-1");
             assertThat(response.durationSec()).isEqualTo(3661);
             assertThat(response.closedViewerCount()).isEqualTo(42);
+            assertThat(response.replayStatus()).isEqualTo(ReplayStatus.NONE);
+        }
+
+        @Test
+        @DisplayName("다시보기 생성 상태를 그대로 응답하고, 다시보기 행·조회수는 건드리지 않는다")
+        void returnsReplayStatusWithoutTouchingReplays() {
+            AudioStream readyStream = StreamFixtures.withId(AudioStream.builder()
+                    .broadcasterId(10L)
+                    .bandId(100L)
+                    .path("path-1")
+                    .title("title-1")
+                    .status(StreamStatus.CLOSED)
+                    .replayStatus(ReplayStatus.READY)
+                    .coHost(List.of())
+                    .build(), 1L);
+            when(audioStreamRepository.findById(1L)).thenReturn(Optional.of(readyStream));
+            when(bandMemberPort.isActiveRegularMemberOfBand(100L, 10L)).thenReturn(true);
+
+            StreamSummaryResponse response = service.getStreamSummary(10L, 1L);
+
+            assertThat(response.replayStatus()).isEqualTo(ReplayStatus.READY);
+            verifyNoInteractions(streamReplayRepository);
         }
 
         @Test
@@ -1821,6 +1868,62 @@ class StreamServiceImplRoomTest {
             assertThat(stream.getClosedViewerCount()).isEqualTo(9);
             verify(redisTemplate, never()).expire(anyString(), any(Duration.class));
             verify(valueOperations, never()).set(anyString(), anyString(), any(Duration.class));
+        }
+
+        @Test
+        @DisplayName("송출 끊김으로 자동 종료해도 수동 종료와 같은 후처리(프레젠스 정리, 커밋 후 채팅·SSE 종료 알림, 남은 WHIP kick)를 한다")
+        void autoCloseRunsSamePostProcessingAsManualClose() {
+            AudioStream stream = StreamFixtures.stream(1L, 10L, 100L, StreamStatus.OPEN);
+            stubScan("live:path-1");
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            when(valueOperations.increment("live-miss:path-1")).thenReturn(3L);
+            when(audioStreamRepository.findByPath("path-1")).thenReturn(Optional.of(stream));
+            when(redisTemplate.opsForZSet()).thenReturn(zSetOperations);
+            when(zSetOperations.zCard("viewer:1")).thenReturn(0L);
+
+            StreamMember coHost = StreamFixtures.member(
+                    902L, StreamFixtures.bandUser(21L), stream, StreamMemberStatus.ACCEPTED);
+            coHost.assignPath("path-1-m902");
+            when(streamMemberRepository.findAllByAudioStream_IdAndStatus(1L, StreamMemberStatus.ACCEPTED))
+                    .thenReturn(List.of(coHost));
+            stubMtxPathLookup("path-1", null);  // 메인 path(믹서 출력)는 이미 사라짐
+            stubMtxPathLookup("path-1-m902",
+                    new MtxPathResponse(new MtxPathResponse.Source("webRTCSession", "session-9")));
+            stubMtxKick("session-9");
+
+            service.syncLiveState(Set.of());
+
+            verify(redisTemplate).delete("live-member:1");
+            // 폴러 트랜잭션이 커밋되기 전에는 알림·kick이 나가면 안 된다
+            verifyNoInteractions(liveChatRoomCloser);
+            verify(viewerSsePresence, never()).notifyLiveEnded(anyLong());
+            verify(mtxRestClient, never()).get();
+
+            TxSyncSupport.triggerAfterCommit();
+
+            verify(liveChatRoomCloser).close(1L);
+            verify(viewerSsePresence).notifyLiveEnded(1L);
+            verify(mtxKickUriSpec).uri("v3/webrtcsessions/kick/{id}", "session-9");
+        }
+
+        @Test
+        @DisplayName("live 키에 해당하는 라이브가 이미 닫혀 있으면 종료 정보를 덮어쓰거나 종료 알림을 다시 보내지 않는다")
+        void alreadyClosedStreamIsNotClosedAgain() {
+            AudioStream closed = StreamFixtures.stream(1L, 10L, 100L, StreamStatus.CLOSED);
+            stubScan("live:path-1");
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            when(valueOperations.increment("live-miss:path-1")).thenReturn(3L);
+            when(audioStreamRepository.findByPath("path-1")).thenReturn(Optional.of(closed));
+
+            service.syncLiveState(Set.of());
+
+            // 키 정리는 그대로 한다
+            verify(redisTemplate).delete("live:path-1");
+            verify(redisTemplate).delete("live-miss:path-1");
+            assertThat(closed.getClosedAt()).isNull();
+            assertThat(closed.getClosedViewerCount()).isNull();
+            verify(redisTemplate, never()).delete("live-member:1");
+            assertThat(TxSyncSupport.registeredCount()).isZero();
         }
 
         @Test
@@ -2025,6 +2128,113 @@ class StreamServiceImplRoomTest {
             verify(viewerSsePresence, never()).notifyCoPublishersChanged(anyLong(), any());
             verify(streamMemberRepository, never())
                     .findAllByAudioStream_IdAndStatus(anyLong(), any(StreamMemberStatus.class));
+        }
+    }
+
+    @Nested
+    @DisplayName("closeAbandonedLives - 송출이 확인되지 않는 OPEN 라이브 정리")
+    class CloseAbandonedLivesTest {
+
+        private final LocalDateTime threshold = LocalDateTime.of(2026, 12, 17, 20, 0, 0);
+
+        @Test
+        @DisplayName("임계 시각 이전에 시작된 OPEN 라이브만 조회하고, 대상이 없으면 Redis를 건드리지 않는다")
+        void queriesOpenStreamsStartedBeforeThreshold() {
+            when(audioStreamRepository.findByStatusAndStartedAtBefore(StreamStatus.OPEN, threshold))
+                    .thenReturn(List.of());
+
+            service.closeAbandonedLives(threshold);
+
+            verify(audioStreamRepository).findByStatusAndStartedAtBefore(StreamStatus.OPEN, threshold);
+            verifyNoInteractions(redisTemplate);
+            assertThat(TxSyncSupport.registeredCount()).isZero();
+        }
+
+        @Test
+        @DisplayName("live 키가 살아 있으면(송출 중 또는 미검출 유예 중) 종료하지 않는다")
+        void keepsStreamAliveWhenLiveKeyExists() {
+            AudioStream live = StreamFixtures.stream(1L, 10L, 100L, StreamStatus.OPEN);
+            when(audioStreamRepository.findByStatusAndStartedAtBefore(StreamStatus.OPEN, threshold))
+                    .thenReturn(List.of(live));
+            when(redisTemplate.hasKey("live:path-1")).thenReturn(true);
+
+            service.closeAbandonedLives(threshold);
+
+            assertThat(live.getStatus()).isEqualTo(StreamStatus.OPEN);
+            assertThat(live.getClosedAt()).isNull();
+            assertThat(live.getClosedViewerCount()).isNull();
+            verify(redisTemplate, never()).opsForZSet();
+            assertThat(TxSyncSupport.registeredCount()).isZero();
+        }
+
+        @Test
+        @DisplayName("live 키가 없으면 시청자 수 스냅샷과 함께 닫고, 커밋 후에만 채팅·SSE 종료 알림과 kick을 보낸다")
+        void closesWithSamePostProcessingAsManualClose() {
+            AudioStream dead = StreamFixtures.stream(2L, 11L, 101L, StreamStatus.OPEN);
+            when(audioStreamRepository.findByStatusAndStartedAtBefore(StreamStatus.OPEN, threshold))
+                    .thenReturn(List.of(dead));
+            when(redisTemplate.hasKey("live:path-2")).thenReturn(false);
+            when(redisTemplate.opsForZSet()).thenReturn(zSetOperations);
+            when(zSetOperations.zCard("viewer:2")).thenReturn(7L);
+            stubMtxPathLookup("path-2", null);
+
+            service.closeAbandonedLives(threshold);
+
+            assertThat(dead.getStatus()).isEqualTo(StreamStatus.CLOSED);
+            assertThat(dead.getClosedAt()).isNotNull();
+            assertThat(dead.getClosedViewerCount()).isEqualTo(7);
+            verify(redisTemplate).delete("live-member:2");
+
+            // 커밋 전에는 알림·kick이 나가면 안 된다
+            verifyNoInteractions(liveChatRoomCloser);
+            verify(viewerSsePresence, never()).notifyLiveEnded(anyLong());
+            verify(mtxRestClient, never()).get();
+            assertThat(TxSyncSupport.registeredCount()).isEqualTo(1);
+
+            TxSyncSupport.triggerAfterCommit();
+
+            verify(liveChatRoomCloser).close(2L);
+            verify(viewerSsePresence).notifyLiveEnded(2L);
+            verify(mtxRestClient).get();
+        }
+
+        @Test
+        @DisplayName("hasKey가 null이면 라이브가 아닌 것으로 간주해 종료한다")
+        void treatsNullHasKeyAsNotLive() {
+            AudioStream dead = StreamFixtures.stream(3L, 12L, 102L, StreamStatus.OPEN);
+            when(audioStreamRepository.findByStatusAndStartedAtBefore(StreamStatus.OPEN, threshold))
+                    .thenReturn(List.of(dead));
+            when(redisTemplate.hasKey("live:path-3")).thenReturn(null);
+            when(redisTemplate.opsForZSet()).thenReturn(zSetOperations);
+            when(zSetOperations.zCard("viewer:3")).thenReturn(2L);
+
+            service.closeAbandonedLives(threshold);
+
+            assertThat(dead.getStatus()).isEqualTo(StreamStatus.CLOSED);
+            assertThat(dead.getClosedViewerCount()).isEqualTo(2);
+        }
+
+        @Test
+        @DisplayName("살아 있는 방과 죽은 방이 섞여 있으면 죽은 방만 종료하고 종료 알림도 죽은 방만 예약한다")
+        void closesOnlyDeadStreamInMixedBatch() {
+            AudioStream live = StreamFixtures.stream(1L, 10L, 100L, StreamStatus.OPEN);
+            AudioStream dead = StreamFixtures.stream(2L, 11L, 101L, StreamStatus.OPEN);
+            when(audioStreamRepository.findByStatusAndStartedAtBefore(StreamStatus.OPEN, threshold))
+                    .thenReturn(List.of(live, dead));
+            when(redisTemplate.hasKey("live:path-1")).thenReturn(true);
+            when(redisTemplate.hasKey("live:path-2")).thenReturn(false);
+            when(redisTemplate.opsForZSet()).thenReturn(zSetOperations);
+            when(zSetOperations.zCard("viewer:2")).thenReturn(5L);
+
+            service.closeAbandonedLives(threshold);
+
+            assertThat(live.getStatus()).isEqualTo(StreamStatus.OPEN);
+            assertThat(live.getClosedAt()).isNull();
+            assertThat(dead.getStatus()).isEqualTo(StreamStatus.CLOSED);
+            assertThat(dead.getClosedViewerCount()).isEqualTo(5);
+            verify(zSetOperations, never()).zCard("viewer:1");
+            verify(redisTemplate, never()).delete("live-member:1");
+            assertThat(TxSyncSupport.registeredCount()).isEqualTo(1);
         }
     }
 }

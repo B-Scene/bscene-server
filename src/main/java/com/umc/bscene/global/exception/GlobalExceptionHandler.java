@@ -1,9 +1,13 @@
 package com.umc.bscene.global.exception;
 
 import com.umc.bscene.global.response.ErrorResponse;
+import com.umc.bscene.global.response.code.BaseResponseCode;
 import com.umc.bscene.global.response.code.GeneralErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -19,9 +23,29 @@ import org.springframework.web.multipart.support.MissingServletRequestPartExcept
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import java.util.List;
+
 @RestControllerAdvice
 @Slf4j
 public class GlobalExceptionHandler {
+
+    private final UniqueConstraintResolver uniqueConstraintResolver;
+
+    /**
+     * standalone MockMvc·단위 테스트용. 도메인 매핑 없이 제약 위반은 모두 409 COMMON_409_1로 응답한다.
+     */
+    public GlobalExceptionHandler() {
+        this(List.of());
+    }
+
+    /**
+     * 도메인 config들이 등록한 UniqueConstraintMapping 빈을 모은다.
+     * 매핑 빈이 하나도 없는 슬라이스 테스트(@WebMvcTest 등)에서는 빈 리스트가 주입된다.
+     */
+    @Autowired
+    public GlobalExceptionHandler(List<UniqueConstraintMapping> uniqueConstraintMappings) {
+        this.uniqueConstraintResolver = new UniqueConstraintResolver(uniqueConstraintMappings);
+    }
 
     /**
      * RequestBody 객체에 Validation 할 때, 필드에 선언된 검증 조건 위반 시 발생
@@ -165,6 +189,39 @@ public class GlobalExceptionHandler {
         if (accept != null && accept.contains(MediaType.TEXT_EVENT_STREAM_VALUE))
             return ResponseEntity.status(errorResponse.getStatus()).build();
 
+        return ResponseEntity.status(errorResponse.getStatus()).body(errorResponse);
+    }
+
+    /**
+     * DB 제약 조건 위반. 서비스에서 따로 catch하지 않은 위반을 처리한다.
+     * <p>
+     * save·saveAndFlush 시점 위반은 리포지토리 프록시가, 커밋 시점(dirty checking flush) 위반은
+     * JpaTransactionManager가 DataIntegrityViolationException으로 바꿔 @Transactional 메소드 밖,
+     * 즉 컨트롤러 밖으로 던진다. 그래서 컨트롤러마다 try-catch를 두르는 AOP 없이 이 핸들러 하나로 두 시점을 모두 잡는다.
+     * <p>
+     * unique 위반만 409로 응답한다. 제약 이름이 도메인 매핑(UniqueConstraintMapping)에 있으면 그 에러 코드로, 없으면 COMMON_409_1로.
+     * FK·NOT NULL·CHECK 위반, 길이 초과 등은 서버 버그나 입력 오류일 수 있어 409로 가리지 않고 기존처럼 500으로 처리한다.
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse<?>> handleDataIntegrityViolationException(
+            DataIntegrityViolationException e
+    ) {
+        ConstraintViolationException uniqueViolation = UniqueConstraintResolver.findUniqueViolation(e);
+        if (uniqueViolation == null)
+            return handleException(e);
+
+        String constraintName = uniqueViolation.getConstraintName();
+        BaseResponseCode code = uniqueConstraintResolver.resolve(constraintName);
+
+        // 매핑된 위반은 예상된 동시 요청 경합이라 제약 이름·코드만 남긴다 (예외 메시지에 중복 값이 들어 있어 제외).
+        // 매핑이 없는 unique 위반은 원인 파악이 필요하므로 스택까지 남긴다
+        if (code == GeneralErrorCode.CONFLICT_ERROR)
+            log.error("DataIntegrityViolationException : 매핑 없는 unique 위반 constraint={}, {}",
+                    constraintName, e.getMessage(), e);
+        else
+            log.warn("DataIntegrityViolationException : constraint={}, code={}", constraintName, code.getCode());
+
+        ErrorResponse<?> errorResponse = ErrorResponse.from(code);
         return ResponseEntity.status(errorResponse.getStatus()).body(errorResponse);
     }
 

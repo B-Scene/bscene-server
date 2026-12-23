@@ -8,6 +8,7 @@ import com.umc.bscene.domain.band.entity.Band;
 import com.umc.bscene.domain.band.enums.BandStatus;
 import com.umc.bscene.domain.band.repository.BandRepository;
 import com.umc.bscene.domain.band.service.impl.BandRecommendationServiceV2Impl;
+import com.umc.bscene.domain.follow.dto.BandFollowerCount;
 import com.umc.bscene.domain.follow.repository.FollowRepository;
 import com.umc.bscene.domain.performance.repository.PerformanceRepository;
 import com.umc.bscene.domain.post.repository.PostRepository;
@@ -42,6 +43,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.util.HashSet;
 
 @ExtendWith(MockitoExtension.class)
 class BandRecommendationServiceV2ImplTest {
@@ -91,7 +93,7 @@ class BandRecommendationServiceV2ImplTest {
     }
 
     private Band band(Long id, Genre genre, Region region) {
-        return Band.builder().id(id).name("밴드" + id).genre(genre).region(region).build();
+        return Band.builder().id(id).name("밴드" + id).genres(new HashSet<>(Set.of(genre))).regions(new HashSet<>(Set.of(region))).build();
     }
 
     private BandSimilarity similarity(Band band, Band similarBand, double score) {
@@ -176,9 +178,9 @@ class BandRecommendationServiceV2ImplTest {
         when(postRepository.findLatestActivityAtByBandIds(anyList())).thenReturn(List.of());
         when(performanceRepository.findBandIdsWithRecentPerformance(anyList(), any(), any())).thenReturn(List.of());
         when(followRepository.countFollowersByBandIds(anyList()))
-                .thenReturn(List.of(new Object[]{1L, 100L}, new Object[]{2L, 1L}));
+                .thenReturn(List.of(new BandFollowerCount(1L, 100L), new BandFollowerCount(2L, 1L)));
         when(followRepository.countRecentFollowersByBandIdIn(anyList(), any()))
-                .thenReturn(List.of(new Object[]{1L, 20L}, new Object[]{2L, 0L}));
+                .thenReturn(List.of(new BandFollowerCount(1L, 20L), new BandFollowerCount(2L, 0L)));
 
         BandRecommendResponse response = service.getRecommendedBands(USER_ID, null, null);
 

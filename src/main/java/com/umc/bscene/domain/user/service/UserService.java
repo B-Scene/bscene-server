@@ -1,5 +1,7 @@
 package com.umc.bscene.domain.user.service;
 
+import org.springframework.context.ApplicationEventPublisher;
+import com.umc.bscene.global.media.event.MediaReleasedEvent;
 import com.umc.bscene.domain.auth.enums.onboarding.Genre;
 import com.umc.bscene.domain.auth.enums.onboarding.Region;
 import com.umc.bscene.domain.session.dto.SessionPushMessage;
@@ -71,6 +73,7 @@ public class UserService {
     private final BandPort bandPort;
     private final AuthPort authPort;
     private final NotifyPort notifyPort;
+    private final ApplicationEventPublisher eventPublisher;
 
     // 팬모드 마이페이지 조회
     public FanMyPageResponse getFanMyPage(User user) {
@@ -249,7 +252,12 @@ public class UserService {
             throw new UserException(UserErrorCode.DUPLICATE_NICKNAME);
         }
         fanProfile.updateNickname(nickname);
+        String profileImageBefore = fanProfile.getProfileImageUrl();
         fanProfile.updateProfileImage(request.profileImageUrl());
+        MediaReleasedEvent released = MediaReleasedEvent.of(profileImageBefore, fanProfile.getProfileImageUrl());
+        if (!released.isEmpty()) {
+            eventPublisher.publishEvent(released);
+        }
 
         // 검사와 커밋 사이에 다른 유저가 같은 닉네임을 저장하는 race 대비 :
         // 닉네임 UPDATE를 미리 flush해서 unique 제약 위반이면 500 대신 409로 응답

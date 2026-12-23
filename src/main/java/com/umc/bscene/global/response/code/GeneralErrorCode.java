@@ -53,6 +53,17 @@ public enum GeneralErrorCode implements BaseResponseCode{
             "COMMON_405_1",
             "지원하지 않는 HTTP 메소드입니다."
     ),
+    // 도메인 매핑이 없는 DB 제약 조건 위반(unique 중복 등)의 기본 응답
+    CONFLICT_ERROR(
+            CONFLICT,
+            "COMMON_409_1",
+            "요청이 기존 데이터와 충돌하여 처리할 수 없습니다."
+    ),
+    DUPLICATE_REQUEST(
+            CONFLICT,
+            "COMMON_409_2",
+            "같은 내용이 방금 등록되었습니다. 잠시 후 다시 시도해 주세요."
+    ),
     SERVER_ERROR(
             INTERNAL_SERVER_ERROR,
             "COMMON_500_1",

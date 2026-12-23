@@ -133,7 +133,7 @@ public class BandController implements MyBandApi, BandProfileApi, ExploreBandApi
     public ResponseEntity<SuccessResponse<BandProfileResponse>> updateBandProfile(
             @AuthenticationPrincipal AuthMember authMember,
             @PathVariable Long bandId,
-            @RequestBody BandUpdateRequest request
+            @Valid @RequestBody BandUpdateRequest request
     ) {
         BandProfileResponse response = bandService.updateBandProfile(
                 authMember.getUser().getId(),

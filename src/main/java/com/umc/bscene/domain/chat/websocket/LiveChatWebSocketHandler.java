@@ -9,6 +9,8 @@ import com.umc.bscene.domain.chat.dto.response.ChatWebSocketPushFrame;
 import com.umc.bscene.domain.chat.dto.response.ChatWebSocketSystemEventData;
 import com.umc.bscene.domain.chat.dto.response.LiveChatMessageData;
 import com.umc.bscene.domain.chat.exception.ChatException;
+import com.umc.bscene.domain.chat.moderation.ChatModerationService;
+import com.umc.bscene.domain.chat.moderation.ChatModerationException;
 import com.umc.bscene.domain.chat.enums.code.error.ChatErrorCode;
 import com.umc.bscene.domain.band.entity.Band;
 import com.umc.bscene.domain.band.enums.BandMemberStatus;
@@ -54,6 +56,7 @@ public class LiveChatWebSocketHandler extends TextWebSocketHandler implements Su
     private final AudioStreamRepository audioStreamRepository;
     private final BandRepository bandRepository;
     private final BandMemberRepository bandMemberRepository;
+    private final ChatModerationService moderationService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Override
@@ -85,6 +88,8 @@ public class LiveChatWebSocketHandler extends TextWebSocketHandler implements Su
             } else {
                 throw new ChatException(ChatErrorCode.LIVE_UNSUPPORTED_TYPE);
             }
+        } catch (ChatModerationException exception) {
+            sendError(session, clientMsgId, (ChatErrorCode) exception.getBaseResponseCode(), exception.getRetryAfterSeconds());
         } catch (ChatException exception) {
             sendError(session, clientMsgId, (ChatErrorCode) exception.getBaseResponseCode());
         } catch (JsonProcessingException | IllegalArgumentException exception) {
@@ -101,7 +106,7 @@ public class LiveChatWebSocketHandler extends TextWebSocketHandler implements Su
         }
         LiveChatMessageSendRequest request = objectMapper.treeToValue(
                 frame.data(), LiveChatMessageSendRequest.class);
-        String content = request.content() == null ? "" : request.content().trim();
+        String content = request.content() == null ? "" : request.content().strip();
         if (content.isEmpty()) throw new ChatException(ChatErrorCode.LIVE_EMPTY_CONTENT);
         if (content.length() > MAX_CONTENT_LENGTH) {
             throw new ChatException(ChatErrorCode.LIVE_CONTENT_TOO_LONG);
@@ -113,6 +118,7 @@ public class LiveChatWebSocketHandler extends TextWebSocketHandler implements Su
         FanProfile fanProfile = fanProfileRepository.findByUser(user).orElse(null);
         LiveChatSenderProfile senderProfile = resolveSenderProfile(
                 liveId(session), user, fanProfile);
+        moderationService.check(ChatModerationService.Channel.LIVE, liveId(session), userId, content);
         String messageId = UUID.randomUUID().toString();
         LiveChatMessageData data = new LiveChatMessageData(
                 messageId, liveId(session), userId, senderProfile.name(),
@@ -174,8 +180,13 @@ public class LiveChatWebSocketHandler extends TextWebSocketHandler implements Su
 
     private void sendError(WebSocketSession session, String clientMsgId,
                            ChatErrorCode code) {
+        sendError(session, clientMsgId, code, null);
+    }
+
+    private void sendError(WebSocketSession session, String clientMsgId,
+                           ChatErrorCode code, Long retryAfterSeconds) {
         ChatWebSocketPushFrame frame = new ChatWebSocketPushFrame(
-                "system.error", null, new ChatWebSocketErrorData(code.getCode(), code.getMessage()),
+                "system.error", null, new ChatWebSocketErrorData(code.getCode(), code.getMessage(), retryAfterSeconds),
                 clientMsgId, now());
         try {
             sessionRegistry.sendToSession(liveId(session), session.getId(),

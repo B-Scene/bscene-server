@@ -1,5 +1,6 @@
 package com.umc.bscene.domain.follow.adapter;
 
+import com.umc.bscene.domain.follow.dto.BandFollowerCount;
 import com.umc.bscene.domain.follow.repository.FollowRepository;
 import com.umc.bscene.domain.search.port.FollowPort;
 import lombok.RequiredArgsConstructor;
@@ -26,7 +27,7 @@ public class SearchAdapter implements FollowPort {
     @Override
     public Map<Long, Long> countFollowersGroupedByBand() {
         return followRepository.countGroupedByBand().stream()
-                .collect(Collectors.toMap(row -> (Long) row[0], row -> (Long) row[1]));
+                .collect(Collectors.toMap(BandFollowerCount::bandId, BandFollowerCount::followerCount));
     }
 
     @Override

@@ -24,6 +24,14 @@ services:
     depends_on:
       - redis
       - elasticsearch  # 기동 순서만 보장 (ES 장애 시에도 spring은 뜨고 검색만 503)
+    # 관리 포트(8081) readiness — 기동 완료 후 UP, DB·Redis·ES 상태는 보지 않음 (ES 장애로 unhealthy가 되지 않음)
+    # 배포 후 scripts/reindex-search.sh가 healthy를 기다린 뒤 재색인한다 (ES 문제는 재색인 단계에서 드러남)
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "--max-time", "4", "http://localhost:8081/actuator/health/readiness"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 120s  # 부팅 중 실패는 retries에 세지 않음
     networks:
       - bscene
 
@@ -130,7 +138,8 @@ services:
       - MTX_WEBRTCADDITIONALHOSTS=${SERVER_HOST}
       - TZ=Asia/Seoul
     ports:
-      - "8189:8189/udp"
+      - "8189:8189/udp"  # WebRTC ICE (기본 경로)
+      - "8189:8189/tcp"  # WebRTC ICE-TCP (UDP 차단 망 대체 경로). mediamtx가 이 번호를 그대로 광고하므로 호스트·컨테이너 포트 동일 유지
       - "8889"
       - "8888"  # nginx HLS proxy
     expose:

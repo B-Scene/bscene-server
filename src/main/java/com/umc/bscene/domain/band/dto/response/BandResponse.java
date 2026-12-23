@@ -3,13 +3,14 @@ package com.umc.bscene.domain.band.dto.response;
 import com.umc.bscene.domain.auth.enums.onboarding.Genre;
 import com.umc.bscene.domain.auth.enums.onboarding.Region;
 import com.umc.bscene.domain.band.entity.Band;
+import java.util.List;
 
 public record BandResponse(
         Long id,
         Long ownerId,
         String name,
-        Genre genre,
-        Region region,
+        List<Genre> genres,
+        List<Region> regions,
         String profileImageUrl,
         String description
 ) {
@@ -18,8 +19,8 @@ public record BandResponse(
                 band.getId(),
                 band.getOwner().getId(),
                 band.getName(),
-                band.getGenre(),
-                band.getRegion(),
+                band.getGenres(),
+                band.getRegions(),
                 band.getProfileImageUrl(),
                 band.getDescription()
         );

@@ -1,10 +1,10 @@
 package com.umc.bscene.domain.band.repository;
 
 import com.umc.bscene.domain.band.annotation.IncludesPendingBands;
+import com.umc.bscene.domain.band.dto.BandMemberCount;
 import com.umc.bscene.domain.band.entity.BandMember;
 import com.umc.bscene.domain.band.enums.BandMemberStatus;
 import com.umc.bscene.domain.band.enums.BandMemberType;
-import com.umc.bscene.domain.user.dto.response.MyBandProfile;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -16,24 +16,17 @@ import java.util.Optional;
 @IncludesPendingBands(reason = "멤버십 저장소 - 소속 멤버는 검수 중(PENDING)인 자기 밴드도 봐야 하며, 공개 노출 여부는 서비스 계층(validateVisible)과 어댑터가 담당한다")
 public interface BandMemberRepository extends JpaRepository<BandMember, Long> {
 
-    // userId를 기반으로 BandMember를 조회, 관련 있는 Band를 dto projection
+    // userId 기준 소속 밴드 + 멤버 프로필 조회 (장르·지역은 컬렉션이라 DTO projection 대신 엔티티로 받아 배치 로딩)
     @Query("""
-select new com.umc.bscene.domain.user.dto.response.MyBandProfile(
-b.id,
-bm.bandMemberProfile.id,
-b.profileImageUrl,
-b.name,
-b.genre,
-b.region,
-bm.bandMemberProfile.active
-)
+select bm
 from BandMember bm
-join bm.band b
+join fetch bm.band b
+join fetch bm.bandMemberProfile
 where bm.user.id = :userId
     and bm.status = :status
 order by bm.id ASC
 """)
-    List<MyBandProfile> getMyBandProfiles(
+    List<BandMember> findMyBandMemberships(
             @Param("userId") Long userId,
             @Param("status") BandMemberStatus status
     );
@@ -186,13 +179,13 @@ where bm.user.id = :userId
     );
 
     @Query("""
-        SELECT bm.band.id, COUNT(bm.id)
+        SELECT new com.umc.bscene.domain.band.dto.BandMemberCount(bm.band.id, COUNT(bm.id))
         FROM BandMember bm
         WHERE bm.band.id IN :bandIds
           AND bm.status = :status
         GROUP BY bm.band.id
     """)
-    List<Object[]> countMembersByBandIdsAndStatus(
+    List<BandMemberCount> countMembersByBandIdsAndStatus(
             @Param("bandIds") Collection<Long> bandIds,
             @Param("status") BandMemberStatus status
     );

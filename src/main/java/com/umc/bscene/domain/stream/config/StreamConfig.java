@@ -2,6 +2,7 @@ package com.umc.bscene.domain.stream.config;
 
 import com.umc.bscene.domain.band.port.StreamPort;
 import com.umc.bscene.domain.stream.adapter.BandAdapter;
+import com.umc.bscene.domain.stream.enums.code.error.StreamErrorCode;
 import com.umc.bscene.domain.stream.port.*;
 import com.umc.bscene.domain.stream.repository.*;
 import com.umc.bscene.domain.stream.scheduler.DiscordNotifyRetryScheduler;
@@ -12,6 +13,7 @@ import com.umc.bscene.domain.stream.service.*;
 import com.umc.bscene.domain.stream.sse.ViewerSsePresence;
 import com.umc.bscene.domain.stream.sse.ViewerSseRegistry;
 import com.umc.bscene.domain.chat.service.LiveChatRoomCloser;
+import com.umc.bscene.global.exception.UniqueConstraintMapping;
 import com.umc.bscene.global.security.util.JwtUtil;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -30,6 +32,7 @@ import software.amazon.awssdk.services.s3.S3Client;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Map;
 
 @EnableAsync
 @EnableScheduling
@@ -42,6 +45,17 @@ public class StreamConfig {
             AudioStreamRepository audioStreamRepository
     ) {
         return new BandAdapter(audioStreamRepository);
+    }
+
+    // 이름 붙인 stream unique 제약 → 에러 코드. 서비스에서 잡지 못한 위반(커밋 시점 등)을 GlobalExceptionHandler가 변환한다.
+    // uk_stream_replay_s3_key·uk_live_alarm_stream_user는 서비스가 멱등 처리로 삼키고 맞는 코드도 없어 매핑하지 않는다(기본 409)
+    @Bean
+    public UniqueConstraintMapping streamUniqueConstraintMapping() {
+        return () -> Map.of(
+                "uk_audio_stream_path", StreamErrorCode.DB_CONSTRAINTS_FAILED,
+                "uk_stream_member_path", StreamErrorCode.DB_CONSTRAINTS_FAILED,
+                "uk_stream_member_user_stream", StreamErrorCode.CO_HOST_CONFLICT
+        );
     }
 
     @Bean
@@ -147,11 +161,11 @@ public class StreamConfig {
     @Bean
     public StreamCleanupScheduler streamCleanupScheduler(
             AudioStreamRepository audioStreamRepository,
-            StringRedisTemplate redisTemplate
+            StreamService streamService
     ) {
         return new StreamCleanupScheduler(
                 audioStreamRepository,
-                redisTemplate
+                streamService
         );
     }
 
@@ -176,14 +190,20 @@ public class StreamConfig {
     @Bean
     public ReplayExpirationService replayExpirationService(
             StreamReplayRepository streamReplayRepository,
+            AudioStreamRepository audioStreamRepository,
             S3Client s3Client,
             @Qualifier("replayExpirationTaskScheduler") TaskScheduler replayExpirationTaskScheduler,
+            StringRedisTemplate stringRedisTemplate,
+            DiscordMessageSender discordMessageSender,
             @Value("${object-storage.recording-bucket}") String bucket
     ) {
         return new ReplayExpirationService(
                 streamReplayRepository,
+                audioStreamRepository,
                 s3Client,
                 replayExpirationTaskScheduler,
+                stringRedisTemplate,
+                discordMessageSender,
                 bucket,
                 Clock.systemDefaultZone()
         );

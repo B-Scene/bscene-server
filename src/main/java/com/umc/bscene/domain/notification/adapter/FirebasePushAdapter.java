@@ -5,6 +5,8 @@ import com.google.firebase.messaging.FirebaseMessagingException;
 import com.google.firebase.messaging.Message;
 import com.google.firebase.messaging.MessagingErrorCode;
 import com.umc.bscene.domain.notification.dto.response.PushSendResult;
+import com.umc.bscene.domain.notification.enums.PushPlatform;
+import com.google.firebase.messaging.Notification;
 import com.umc.bscene.domain.notification.port.PushPort;
 
 import java.util.HashMap;
@@ -19,15 +21,29 @@ public class FirebasePushAdapter implements PushPort {
     }
 
     @Override
-    public PushSendResult send(String targetToken, String title, String body, Map<String, String> data) {
+    public PushSendResult send(
+            String targetToken,
+            PushPlatform platform,
+            String title,
+            String body,
+            Map<String, String> data
+    ) {
         Map<String, String> payload = new HashMap<>(data);
         payload.put("title", title);
         payload.put("body", body);
 
-        Message message = Message.builder()
-                .setToken(targetToken)
-                .putAllData(payload)
-                .build();
+        Message.Builder messageBuilder = Message.builder().setToken(targetToken).putAllData(payload);
+
+        if (platform == PushPlatform.ANDROID || platform == PushPlatform.IOS) {
+            messageBuilder.setNotification(
+                    Notification.builder()
+                            .setTitle(title)
+                            .setBody(body)
+                            .build()
+            );
+        }
+
+        Message message = messageBuilder.build();
 
         try {
             firebaseMessaging.send(message);

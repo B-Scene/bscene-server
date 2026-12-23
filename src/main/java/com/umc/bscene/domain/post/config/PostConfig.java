@@ -2,7 +2,9 @@ package com.umc.bscene.domain.post.config;
 
 import com.umc.bscene.domain.post.adapter.BandAdapter;
 import com.umc.bscene.domain.post.adapter.FanHomeAdapter;
+import com.umc.bscene.domain.post.adapter.ReportAdapter;
 import com.umc.bscene.domain.post.adapter.SearchAdapter;
+import com.umc.bscene.domain.post.port.BandPort;
 import com.umc.bscene.domain.post.repository.PostCommentRepository;
 import com.umc.bscene.domain.post.repository.PostRepository;
 import org.springframework.context.annotation.Bean;
@@ -27,5 +29,15 @@ public class PostConfig {
     @Bean
     public BandAdapter bandPostCommentAdapter(PostCommentRepository postCommentRepository) {
         return new BandAdapter(postCommentRepository);
+    }
+
+    // 신고 도메인 PostPort 구현 어댑터 (신고 대상 게시물·댓글 확인)
+    @Bean
+    public ReportAdapter reportPostAdapter(
+            PostRepository postRepository,
+            PostCommentRepository postCommentRepository,
+            BandPort bandPort
+    ) {
+        return new ReportAdapter(postRepository, postCommentRepository, bandPort);
     }
 }

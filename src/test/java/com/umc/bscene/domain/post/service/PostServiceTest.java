@@ -43,6 +43,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.util.HashSet;
+import java.util.Set;
 
 @ExtendWith(MockitoExtension.class)
 class PostServiceTest {
@@ -79,7 +81,7 @@ class PostServiceTest {
 
     private Band band() {
         // 검수를 통과해 활동 가능한 밴드 (Band.builder 기본값은 PENDING - 활동 생성이 차단됨)
-        return Band.builder().id(BAND_ID).name("밴드").genre(Genre.HARD_ROCK).region(Region.SEOUL)
+        return Band.builder().id(BAND_ID).name("밴드").genres(new HashSet<>(Set.of(Genre.HARD_ROCK))).regions(new HashSet<>(Set.of(Region.SEOUL)))
                 .status(BandStatus.ACCEPTED).build();
     }
 
@@ -273,7 +275,7 @@ class PostServiceTest {
 
     @Test
     void deletePost_밴드멤버가_아니면_예외() {
-        when(postRepository.findById(POST_ID)).thenReturn(Optional.of(post(PostType.TEXT)));
+        when(postRepository.findByIdForUpdate(POST_ID)).thenReturn(Optional.of(post(PostType.TEXT)));
         when(bandMemberRepository.existsByBand_IdAndUser_IdAndStatus(eq(BAND_ID), eq(USER_ID), any())).thenReturn(false);
 
         PostException exception = assertThrows(PostException.class, () -> service.deletePost(USER_ID, POST_ID));
@@ -285,7 +287,7 @@ class PostServiceTest {
     @Test
     void deletePost_성공시_삭제된다() {
         Post post = post(PostType.TEXT);
-        when(postRepository.findById(POST_ID)).thenReturn(Optional.of(post));
+        when(postRepository.findByIdForUpdate(POST_ID)).thenReturn(Optional.of(post));
         when(bandMemberRepository.existsByBand_IdAndUser_IdAndStatus(eq(BAND_ID), eq(USER_ID), any())).thenReturn(true);
 
         service.deletePost(USER_ID, POST_ID);

@@ -8,6 +8,7 @@ import com.umc.bscene.domain.user.exception.UserException;
 import com.umc.bscene.domain.user.repository.UserBlockRepository;
 import com.umc.bscene.domain.user.repository.UserRepository;
 import com.umc.bscene.domain.user.response.code.UserErrorCode;
+import com.umc.bscene.support.StreamFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -55,7 +56,7 @@ class UserBlockServiceTest {
     void blockSuccess() {
         User blocker = User.builder().id(BLOCKER_ID).build();
         User blocked = User.builder().id(BLOCKED_ID).build();
-        AudioStream stream = AudioStream.builder().id(LIVE_ID).build();
+        AudioStream stream = StreamFixtures.withId(AudioStream.builder().build(), LIVE_ID);
         when(userRepository.existsById(BLOCKED_ID)).thenReturn(true);
         when(audioStreamRepository.findById(LIVE_ID)).thenReturn(Optional.of(stream));
         when(userBlockRepository
@@ -107,7 +108,7 @@ class UserBlockServiceTest {
     void blockFailsWhenAlreadyBlocked() {
         when(userRepository.existsById(BLOCKED_ID)).thenReturn(true);
         when(audioStreamRepository.findById(LIVE_ID))
-                .thenReturn(Optional.of(AudioStream.builder().id(LIVE_ID).build()));
+                .thenReturn(Optional.of(StreamFixtures.withId(AudioStream.builder().build(), LIVE_ID)));
         when(userBlockRepository
                 .existsByAudioStream_IdAndBlocker_IdAndBlocked_Id(
                         LIVE_ID, BLOCKER_ID, BLOCKED_ID

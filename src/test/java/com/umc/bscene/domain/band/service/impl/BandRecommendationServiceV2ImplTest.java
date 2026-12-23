@@ -10,7 +10,10 @@ import com.umc.bscene.domain.band.repository.BandRepository;
 import com.umc.bscene.domain.follow.repository.FollowRepository;
 import com.umc.bscene.domain.performance.enums.PerformanceStatus;
 import com.umc.bscene.domain.performance.repository.PerformanceRepository;
+import com.umc.bscene.domain.post.dto.BandLatestActivity;
 import com.umc.bscene.domain.post.repository.PostRepository;
+import com.umc.bscene.domain.recommendation.dto.BandExposure;
+import com.umc.bscene.domain.recommendation.dto.BandLastInteraction;
 import com.umc.bscene.domain.recommendation.entity.BandInteraction;
 import com.umc.bscene.domain.recommendation.entity.BandSimilarity;
 import com.umc.bscene.domain.recommendation.repository.BandInteractionRepository;
@@ -45,6 +48,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.util.HashSet;
+import java.util.Set;
 
 @ExtendWith(MockitoExtension.class)
 class BandRecommendationServiceV2ImplTest {
@@ -88,7 +93,7 @@ class BandRecommendationServiceV2ImplTest {
     }
 
     private Band band(Long id, Genre genre, Region region) {
-        return Band.builder().id(id).name("band-" + id).genre(genre).region(region).build();
+        return Band.builder().id(id).name("band-" + id).genres(new HashSet<>(Set.of(genre))).regions(new HashSet<>(Set.of(region))).build();
     }
 
     @Test
@@ -332,7 +337,7 @@ class BandRecommendationServiceV2ImplTest {
         when(bandRepository.findByRegionIn(any())).thenReturn(List.of(candidate));
         when(postRepository.findBandIdsWithRecentPost(anyList(), any())).thenReturn(List.of(1L));
         when(postRepository.findLatestActivityAtByBandIds(anyList()))
-                .thenReturn(List.<Object[]>of(new Object[]{1L, LocalDateTime.now()}));
+                .thenReturn(List.of(new BandLatestActivity(1L, LocalDateTime.now())));
 
         BandRecommendResponse response = service.getRecommendedBands(USER_ID, null, null);
 
@@ -352,9 +357,9 @@ class BandRecommendationServiceV2ImplTest {
         Band newer = band(2L, Genre.JAZZ, Region.SEOUL);
         when(bandRepository.findByRegionIn(any())).thenReturn(List.of(older, newer));
         when(postRepository.findBandIdsWithRecentPost(anyList(), any())).thenReturn(List.of());
-        when(postRepository.findLatestActivityAtByBandIds(anyList())).thenReturn(List.<Object[]>of(
-                new Object[]{1L, LocalDateTime.of(2026, 1, 1, 0, 0)},
-                new Object[]{2L, LocalDateTime.of(2026, 6, 1, 0, 0)}
+        when(postRepository.findLatestActivityAtByBandIds(anyList())).thenReturn(List.of(
+                new BandLatestActivity(1L, LocalDateTime.of(2026, 1, 1, 0, 0)),
+                new BandLatestActivity(2L, LocalDateTime.of(2026, 6, 1, 0, 0))
         ));
 
         BandRecommendResponse response = service.getRecommendedBands(USER_ID, null, null);
@@ -533,10 +538,10 @@ class BandRecommendationServiceV2ImplTest {
 
         LocalDateTime now = LocalDateTime.now();
         when(bandRecommendationLogRepository.findRecentVisibleExposures(eq(USER_ID), anyList(), anyInt(), any()))
-                .thenReturn(List.<Object[]>of(
-                        new Object[]{1L, now},
-                        new Object[]{1L, now.minusDays(1)},
-                        new Object[]{1L, now.minusDays(2)}
+                .thenReturn(List.of(
+                        new BandExposure(1L, now),
+                        new BandExposure(1L, now.minusDays(1)),
+                        new BandExposure(1L, now.minusDays(2))
                 ));
         when(postRepository.findBandIdsWithRecentPost(anyList(), any())).thenReturn(List.of());
         when(postRepository.findLatestActivityAtByBandIds(anyList())).thenReturn(List.of());
@@ -564,8 +569,8 @@ class BandRecommendationServiceV2ImplTest {
         when(bandRepository.findByGenreIn(any())).thenReturn(List.of(onlyMatch));
 
         LocalDateTime now = LocalDateTime.now();
-        List<Object[]> heavyExposures = java.util.stream.IntStream.range(0, 20)
-                .mapToObj(daysAgo -> new Object[]{1L, now.minusDays(daysAgo)})
+        List<BandExposure> heavyExposures = java.util.stream.IntStream.range(0, 20)
+                .mapToObj(daysAgo -> new BandExposure(1L, now.minusDays(daysAgo)))
                 .toList();
         when(bandRecommendationLogRepository.findRecentVisibleExposures(eq(USER_ID), anyList(), anyInt(), any()))
                 .thenReturn(heavyExposures);
@@ -597,13 +602,13 @@ class BandRecommendationServiceV2ImplTest {
 
         LocalDateTime now = LocalDateTime.now();
         when(bandRecommendationLogRepository.findRecentVisibleExposures(eq(USER_ID), anyList(), anyInt(), any()))
-                .thenReturn(List.<Object[]>of(
-                        new Object[]{1L, now},
-                        new Object[]{1L, now.minusDays(1)},
-                        new Object[]{1L, now.minusDays(2)}
+                .thenReturn(List.of(
+                        new BandExposure(1L, now),
+                        new BandExposure(1L, now.minusDays(1)),
+                        new BandExposure(1L, now.minusDays(2))
                 ));
         when(bandInteractionRepository.findLastInteractedAtByUserIdAndBandIdIn(eq(USER_ID), anyList()))
-                .thenReturn(List.<Object[]>of(new Object[]{1L, now.plusSeconds(1)}));
+                .thenReturn(List.of(new BandLastInteraction(1L, now.plusSeconds(1))));
         when(postRepository.findBandIdsWithRecentPost(anyList(), any())).thenReturn(List.of());
         when(postRepository.findLatestActivityAtByBandIds(anyList())).thenReturn(List.of());
         when(performanceRepository.findBandIdsWithRecentPerformance(anyList(), any(), any())).thenReturn(List.of());
@@ -632,18 +637,18 @@ class BandRecommendationServiceV2ImplTest {
 
         LocalDateTime now = LocalDateTime.now();
         when(bandRecommendationLogRepository.findRecentVisibleExposures(eq(USER_ID), anyList(), anyInt(), any()))
-                .thenReturn(List.<Object[]>of(
+                .thenReturn(List.of(
                         // 클릭(10일 전) 이전 노출 - 리셋되어 무시돼야 함
-                        new Object[]{1L, now.minusDays(20)},
-                        new Object[]{1L, now.minusDays(19)},
-                        new Object[]{1L, now.minusDays(18)},
+                        new BandExposure(1L, now.minusDays(20)),
+                        new BandExposure(1L, now.minusDays(19)),
+                        new BandExposure(1L, now.minusDays(18)),
                         // 클릭 이후 노출 - 재클릭 없이 반복됐으므로 다시 피로도에 반영돼야 함
-                        new Object[]{1L, now},
-                        new Object[]{1L, now.minusDays(1)},
-                        new Object[]{1L, now.minusDays(2)}
+                        new BandExposure(1L, now),
+                        new BandExposure(1L, now.minusDays(1)),
+                        new BandExposure(1L, now.minusDays(2))
                 ));
         when(bandInteractionRepository.findLastInteractedAtByUserIdAndBandIdIn(eq(USER_ID), anyList()))
-                .thenReturn(List.<Object[]>of(new Object[]{1L, now.minusDays(10)}));
+                .thenReturn(List.of(new BandLastInteraction(1L, now.minusDays(10))));
         when(postRepository.findBandIdsWithRecentPost(anyList(), any())).thenReturn(List.of());
         when(postRepository.findLatestActivityAtByBandIds(anyList())).thenReturn(List.of());
         when(performanceRepository.findBandIdsWithRecentPerformance(anyList(), any(), any())).thenReturn(List.of());
@@ -674,13 +679,13 @@ class BandRecommendationServiceV2ImplTest {
 
         LocalDateTime now = LocalDateTime.now();
         when(bandRecommendationLogRepository.findRecentVisibleExposures(eq(USER_ID), anyList(), anyInt(), any()))
-                .thenReturn(List.<Object[]>of(
-                        new Object[]{10L, now},
-                        new Object[]{10L, now.minusDays(1)},
-                        new Object[]{10L, now.minusDays(2)},
-                        new Object[]{20L, now.minusDays(15)},
-                        new Object[]{20L, now.minusDays(16)},
-                        new Object[]{20L, now.minusDays(17)}
+                .thenReturn(List.of(
+                        new BandExposure(10L, now),
+                        new BandExposure(10L, now.minusDays(1)),
+                        new BandExposure(10L, now.minusDays(2)),
+                        new BandExposure(20L, now.minusDays(15)),
+                        new BandExposure(20L, now.minusDays(16)),
+                        new BandExposure(20L, now.minusDays(17))
                 ));
         when(postRepository.findBandIdsWithRecentPost(anyList(), any())).thenReturn(List.of());
         when(postRepository.findLatestActivityAtByBandIds(anyList())).thenReturn(List.of());
@@ -714,10 +719,10 @@ class BandRecommendationServiceV2ImplTest {
         when(bandRepository.findByGenreIn(any())).thenReturn(List.of(stillFatiguedBand, recoveredBand));
 
         LocalDateTime now = LocalDateTime.now();
-        List<Object[]> exposures = new java.util.ArrayList<>();
+        List<BandExposure> exposures = new java.util.ArrayList<>();
         for (int daysAgo = 0; daysAgo < 20; daysAgo++) {
-            exposures.add(new Object[]{3L, now.minusDays(daysAgo + 3)});
-            exposures.add(new Object[]{4L, now.minusDays(daysAgo + 4)});
+            exposures.add(new BandExposure(3L, now.minusDays(daysAgo + 3)));
+            exposures.add(new BandExposure(4L, now.minusDays(daysAgo + 4)));
         }
         when(bandRecommendationLogRepository.findRecentVisibleExposures(eq(USER_ID), anyList(), anyInt(), any()))
                 .thenReturn(exposures);

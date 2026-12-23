@@ -1,11 +1,14 @@
 package com.umc.bscene.domain.performance.adapter;
 
+import com.umc.bscene.domain.performance.dto.PerformanceInterestCount;
 import com.umc.bscene.domain.performance.entity.Performance;
 import com.umc.bscene.domain.performance.enums.PerformanceStatus;
 import com.umc.bscene.domain.performance.repository.PerformanceInterestRepository;
 import com.umc.bscene.domain.performance.repository.PerformanceRepository;
+import com.umc.bscene.domain.search.dto.index.PerformanceIndexSource;
 import com.umc.bscene.domain.search.port.PerformancePort;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 
 import java.util.List;
 import java.util.Map;
@@ -24,8 +27,8 @@ public class SearchAdapter implements PerformancePort {
     private final PerformanceInterestRepository performanceInterestRepository;
 
     @Override
-    public List<Performance> findAllActiveWithBand() {
-        return performanceRepository.findAllByStatusWithBand(PerformanceStatus.ACTIVE);
+    public List<PerformanceIndexSource> findActiveChunkForIndexing(Long lastId, int size) {
+        return performanceRepository.findIndexChunkByStatus(PerformanceStatus.ACTIVE, lastId, PageRequest.ofSize(size));
     }
 
     @Override
@@ -39,11 +42,6 @@ public class SearchAdapter implements PerformancePort {
     }
 
     @Override
-    public Map<Long, Long> countInterestsGroupedByPerformance() {
-        return toCountMap(performanceInterestRepository.countGroupedByPerformance());
-    }
-
-    @Override
     public Map<Long, Long> countInterestsByPerformanceIds(List<Long> performanceIds) {
         if (performanceIds.isEmpty()) return Map.of();    // IN () 는 JPQL 문법 오류라 방어
         return toCountMap(performanceInterestRepository.countGroupedByPerformanceIds(performanceIds));
@@ -54,9 +52,9 @@ public class SearchAdapter implements PerformancePort {
         return performanceInterestRepository.countByPerformance_Id(performanceId);
     }
 
-    // GROUP BY 결과([performanceId, count] 행)를 Map으로 변환
-    private Map<Long, Long> toCountMap(List<Object[]> rows) {
+    // GROUP BY 결과(공연별 관심 등록 수 행)를 Map으로 변환
+    private Map<Long, Long> toCountMap(List<PerformanceInterestCount> rows) {
         return rows.stream()
-                .collect(Collectors.toMap(row -> (Long) row[0], row -> (Long) row[1]));
+                .collect(Collectors.toMap(PerformanceInterestCount::performanceId, PerformanceInterestCount::interestCount));
     }
 }

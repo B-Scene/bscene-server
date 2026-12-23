@@ -85,6 +85,20 @@ where sm.user.id = :userId
             @Param("target") StreamMemberStatus target
     );
 
+    // 공동 진행자 인원 상한 검증용: 송출자를 뺀 지정 상태 행 수
+    @Query("""
+    SELECT count(sm)
+    FROM StreamMember sm
+    WHERE sm.audioStream.id = :liveId
+      AND sm.user.id <> :broadcasterId
+      AND sm.status IN :statuses
+""")
+    long countCoHostsByStatuses(
+            @Param("liveId") Long liveId,
+            @Param("broadcasterId") Long broadcasterId,
+            @Param("statuses") Collection<StreamMemberStatus> statuses
+    );
+
     // 회원 탈퇴 정리: 취소된 라이브의 진행자 행 전체 정리 (cancelReservation과 같은 규칙)
     @Modifying
     @Query("""

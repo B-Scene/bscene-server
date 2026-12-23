@@ -17,6 +17,7 @@ import com.umc.bscene.domain.notification.entity.Notification;
 import com.umc.bscene.domain.notification.repository.NotificationRepository;
 import com.umc.bscene.domain.stream.entity.AudioStream;
 import com.umc.bscene.domain.stream.entity.StreamReplay;
+import com.umc.bscene.domain.stream.enums.ReplayStatus;
 import com.umc.bscene.domain.stream.enums.StreamStatus;
 import com.umc.bscene.domain.stream.repository.AudioStreamRepository;
 import com.umc.bscene.domain.stream.repository.StreamReplayRepository;
@@ -75,6 +76,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import java.util.HashSet;
+import java.util.Set;
 
 @SpringBootTest(properties = "swagger.admin.token=test-swagger-credential")
 @ActiveProfiles("qa")
@@ -252,7 +255,8 @@ class SwaggerOpenApiTest {
         assertThat(result.path("oneOf").size()).isEqualTo(2);
         paths.path("/users/me/follows").at("/get/responses/200/content/application~1json/examples")
                 .elements().forEachRemaining(example -> example.at("/value/result/items").forEach(item ->
-                        assertThat(Genre.valueOf(item.path("genre").asText())).isNotNull()));
+                        item.path("genres").forEach(genre ->
+                                assertThat(Genre.valueOf(genre.asText())).isNotNull())));
     }
 
     @Test
@@ -655,17 +659,20 @@ class SwaggerOpenApiTest {
             String location = method.getKey() + " " + path.getKey();
             operations.add(location);
             assertThat(operation.at("/security/0").has("bearerAuth")).as(location).isTrue();
-            boolean hasBody = location.equals("post /posts/{postId}/comments")
+            boolean commentBody = location.equals("post /posts/{postId}/comments")
                     || location.equals("patch /posts/{postId}/comments/{commentId}");
+            boolean reportBody = location.endsWith("/reports");
+            boolean hasBody = commentBody || reportBody;
             assertThat(operation.has("requestBody")).as(location).isEqualTo(hasBody);
             if (hasBody) {
                 JsonNode body = operation.at("/requestBody/content/application~1json");
                 assertObjectSchema(document, body.path("schema"), location);
                 assertObjectExamples(body);
-                assertThat(mediaExample(body).path("content").asText()).isNotBlank();
+                assertThat(mediaExample(body).path(commentBody ? "content" : "reportType").asText()).isNotBlank();
             }
+            boolean created = location.equals("post /bands/{bandId}/follow") || reportBody;
             JsonNode response = operation.path("responses")
-                    .path(location.equals("post /bands/{bandId}/follow") ? "201" : "200")
+                    .path(created ? "201" : "200")
                     .at("/content/application~1json");
             assertObjectSchema(document, response.path("schema"), location);
             assertObjectExamples(response);
@@ -685,6 +692,8 @@ class SwaggerOpenApiTest {
                 "post /posts/{postId}/comments",
                 "patch /posts/{postId}/comments/{commentId}",
                 "delete /posts/{postId}/comments/{commentId}",
+                "post /posts/{postId}/reports",
+                "post /posts/{postId}/comments/{commentId}/reports",
                 "post /posts/{postId}/likes",
                 "delete /posts/{postId}/likes");
         JsonNode search = paths.path("/explore/search").path("get");
@@ -713,6 +722,33 @@ class SwaggerOpenApiTest {
                         .andExpect(status().isOk()), "commentId", "createdAt");
         long commentId = comment.path("commentId").asLong();
         String commentPath = comments + "/{commentId}";
+
+        // 게시물·댓글 신고: 다른 사용자가 신고하면 201, 중복·본인 대상은 거절
+        String reporter = bearer(UserRole.USER);
+        String postReports = "/posts/{postId}/reports";
+        String postReport = requestExample(paths, postReports).toString();
+        compareBandResponse(paths, postReports, "post",
+                mvc.perform(post(postReports, postId).header(AUTHORIZATION, reporter).contentType(APPLICATION_JSON)
+                                .content(postReport))
+                        .andExpect(status().isCreated()), "targetId");
+        mvc.perform(post(postReports, postId).header(AUTHORIZATION, reporter).contentType(APPLICATION_JSON)
+                        .content(postReport))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REPORT409_1"));
+        mvc.perform(post(postReports, postId).header(AUTHORIZATION, owner).contentType(APPLICATION_JSON)
+                        .content(postReport))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REPORT400_1"));
+        String commentReports = commentPath + "/reports";
+        String commentReport = requestExample(paths, commentReports).toString();
+        compareBandResponse(paths, commentReports, "post",
+                mvc.perform(post(commentReports, postId, commentId).header(AUTHORIZATION, reporter)
+                                .contentType(APPLICATION_JSON).content(commentReport))
+                        .andExpect(status().isCreated()), "targetId");
+        mvc.perform(post(commentReports, postId, commentId).header(AUTHORIZATION, token)
+                        .contentType(APPLICATION_JSON).content(commentReport))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REPORT400_2"));
+        mvc.perform(post(commentReports, postId, commentId + 1).header(AUTHORIZATION, reporter)
+                        .contentType(APPLICATION_JSON).content(commentReport))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("REPORT404_2"));
         JsonNode edit = mediaExample(paths.path(commentPath).at("/patch/requestBody/content/application~1json"));
         compareBandResponse(paths, commentPath, "patch",
                 mvc.perform(patch(commentPath, postId, commentId).header(AUTHORIZATION, token)
@@ -797,7 +833,7 @@ class SwaggerOpenApiTest {
         Band band = createAcceptedBand();
         AudioStream stream = audioStreams.save(AudioStream.builder()
                 .broadcasterId(band.getOwner().getId()).bandId(band.getId()).path("playlist-swagger-test")
-                .title("다시보기").status(StreamStatus.CLOSED).build());
+                .title("다시보기").status(StreamStatus.CLOSED).replayStatus(ReplayStatus.READY).build());
         streamReplays.save(StreamReplay.builder().audioStream(stream).s3Key("replays/test/segment.mp4")
                 .durationSec(32).build());
         String path = "/lives/{liveId}/replay/playlist";
@@ -824,12 +860,22 @@ class SwaggerOpenApiTest {
         long liveId = stream.getId();
         String token = bearer(UserRole.USER);
 
+        // 신고는 방송 중(OPEN)인 라이브에서만 가능하므로 별도 라이브로 검증한다
+        AudioStream openStream = audioStreams.save(AudioStream.builder()
+                .broadcasterId(target.getId()).bandId(band.getId()).path("fan-live-swagger-report-test")
+                .title("신곡 데모 첫 공개!").status(StreamStatus.OPEN).build());
         String reports = "/lives/{liveId}/reports";
         ObjectNode report = requestExample(paths, reports).deepCopy();
         report.put("targetUserId", target.getId());
         compareBandResponse(paths, reports, "post",
-                mvc.perform(post(reports, liveId).header(AUTHORIZATION, token).contentType(APPLICATION_JSON)
+                mvc.perform(post(reports, openStream.getId()).header(AUTHORIZATION, token).contentType(APPLICATION_JSON)
                                 .content(report.toString())).andExpect(status().isCreated()), "targetUserId");
+        mvc.perform(post(reports, openStream.getId()).header(AUTHORIZATION, token).contentType(APPLICATION_JSON)
+                        .content(report.toString()))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("LIVE409_11"));
+        mvc.perform(post(reports, liveId).header(AUTHORIZATION, token).contentType(APPLICATION_JSON)
+                        .content(report.toString()))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("LIVE404_2"));
 
         String blocks = "/users/blocks";
         ObjectNode block = requestExample(paths, blocks).deepCopy();
@@ -872,6 +918,7 @@ class SwaggerOpenApiTest {
             operations.add(location);
             assertThat(operation.at("/security/0").has("bearerAuth")).as(location).isTrue();
             boolean hasBody = List.of("post /lives", "post /lives/{liveId}/co-host/acceptance",
+                    "post /lives/{liveId}/co-host-invitation",
                     "patch /lives/{liveId}/reservation", "patch /lives/{liveId}/co-host-invitation").contains(location);
             assertThat(operation.has("requestBody")).as(location).isEqualTo(hasBody);
             if (hasBody) {
@@ -885,7 +932,7 @@ class SwaggerOpenApiTest {
                 return;
             }
             String status = switch (location) {
-                case "post /lives", "post /lives/{liveId}/co-host" -> "201";
+                case "post /lives", "post /lives/{liveId}/co-host", "post /lives/{liveId}/co-host-invitation" -> "201";
                 case "post /lives/{liveId}/replay" -> "202";
                 default -> "200";
             };
@@ -907,6 +954,7 @@ class SwaggerOpenApiTest {
                 "get /lives/{liveId}/reservation",
                 "patch /lives/{liveId}/reservation",
                 "delete /lives/{liveId}/reservation",
+                "post /lives/{liveId}/co-host-invitation",
                 "patch /lives/{liveId}/co-host-invitation");
         assertThat(paths.path("/lives/{liveId}").at("/post/responses/200/content/application~1json/examples/밴드 송출자/value")
                 .at("/result/playback/protocol").asText()).isEqualTo("WHIP");
@@ -1020,18 +1068,32 @@ class SwaggerOpenApiTest {
 
     @Test
     void notificationExamplesMatchActualTokenSettingsAndReadResponses() throws Exception {
-        JsonNode paths = swaggerDocument().path("paths");
+        JsonNode document = swaggerDocument();
+        JsonNode paths = document.path("paths");
         User user = users.save(User.builder().name("알림테스트").role(UserRole.USER)
                 .birthDate(LocalDate.of(2000, 1, 1)).gender(Gender.FEMALE).build());
         String token = "Bearer " + jwtUtil.createAccessToken(new AuthMember(user));
         String tokens = "/notifications/tokens";
-        compareResponse(paths, tokens, "post",
-                mvc.perform(post(tokens).header(AUTHORIZATION, token).contentType(APPLICATION_JSON)
-                                .content(requestExample(paths, tokens).toString())).andExpect(status().isOk()));
-        compareResponse(paths, tokens, "delete",
-                mvc.perform(delete(tokens).header(AUTHORIZATION, token).contentType(APPLICATION_JSON)
-                                .content(mediaExample(paths.path(tokens).at("/delete/requestBody/content/application~1json")).toString()))
-                        .andExpect(status().isOk()));
+        JsonNode tokenRequest = paths.path(tokens).at("/post/requestBody/content/application~1json");
+        JsonNode platformSchema = resolve(document,
+                resolve(document, tokenRequest.path("schema")).at("/properties/platform"));
+        assertThat(platformSchema.path("enum")).extracting(JsonNode::asText)
+                .containsExactlyInAnyOrder("WEB", "ANDROID", "IOS");
+        JsonNode tokenExamples = tokenRequest.path("examples");
+        assertThat(tokenExamples.fieldNames()).toIterable().containsExactlyInAnyOrder("WEB", "ANDROID", "IOS");
+        for (String platform : List.of("WEB", "ANDROID", "IOS")) {
+            JsonNode example = tokenExamples.path(platform).path("value");
+            assertThat(example.path("platform").asText()).isEqualTo(platform);
+            compareResponse(paths, tokens, "post",
+                    mvc.perform(post(tokens).header(AUTHORIZATION, token).contentType(APPLICATION_JSON)
+                                    .content(example.toString())).andExpect(status().isOk()));
+            ObjectNode deleteExample = mediaExample(paths.path(tokens)
+                    .at("/delete/requestBody/content/application~1json")).deepCopy();
+            deleteExample.put("token", example.path("token").asText());
+            compareResponse(paths, tokens, "delete",
+                    mvc.perform(delete(tokens).header(AUTHORIZATION, token).contentType(APPLICATION_JSON)
+                                    .content(deleteExample.toString())).andExpect(status().isOk()));
+        }
         String testPush = "/notifications/test";
         compareResponse(paths, testPush, "post",
                 mvc.perform(post(testPush).header(AUTHORIZATION, token).contentType(APPLICATION_JSON)
@@ -1139,8 +1201,8 @@ class SwaggerOpenApiTest {
     private Band createAcceptedBand() {
         User owner = users.save(User.builder().name("테스트")
                 .birthDate(LocalDate.of(2000, 1, 1)).gender(Gender.FEMALE).build());
-        Band band = bands.save(Band.builder().owner(owner).name("APPLE").genre(Genre.INDIE)
-                .region(Region.SEOUL).status(BandStatus.ACCEPTED).build());
+        Band band = bands.save(Band.builder().owner(owner).name("APPLE").genres(new HashSet<>(Set.of(Genre.INDIE)))
+                .regions(new HashSet<>(Set.of(Region.SEOUL))).status(BandStatus.ACCEPTED).build());
         bandMembers.save(BandMember.builder().band(band).user(owner).status(BandMemberStatus.ACCEPTED).build());
         return band;
     }

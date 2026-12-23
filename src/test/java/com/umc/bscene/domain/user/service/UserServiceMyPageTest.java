@@ -55,6 +55,9 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class UserServiceMyPageTest {
 
+    private final org.springframework.context.ApplicationEventPublisher eventPublisher =
+            org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class);
+
     @Mock
     private UserRepository userRepository;
     @Mock
@@ -92,7 +95,8 @@ class UserServiceMyPageTest {
                 performancePort,
                 bandPort,
                 authPort,
-                notifyPort
+                notifyPort,
+                eventPublisher
         );
     }
 

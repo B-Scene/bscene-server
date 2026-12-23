@@ -548,12 +548,13 @@ class RecordingUploadServiceTest {
             recordingUploadService.tryCompleteReplay(STREAM_PATH);
 
             verifyNoInteractions(replayNotificationService);
+            verify(audioStreamRepository, never()).markReplayReady(anyLong());
             verify(redisTemplate, never()).delete(anyCollection());
             verify(redisTemplate, never()).delete(anyString());
         }
 
         @Test
-        @DisplayName("기대치에 도달하면 알림을 발송하고 pending·expected 키를 모두 삭제한다")
+        @DisplayName("기대치에 도달하면 다시보기를 READY로 바꾼 뒤 알림을 발송하고 pending·expected 키를 모두 삭제한다")
         void notifiesAndDeletesKeysWhenCountReached() {
             AudioStream audioStream = StreamFixtures.stream(1L, 10L, 100L, StreamStatus.CLOSED);
             when(valueOperations.get(EXPECTED_KEY)).thenReturn("2");
@@ -562,8 +563,27 @@ class RecordingUploadServiceTest {
 
             recordingUploadService.tryCompleteReplay(STREAM_PATH);
 
-            verify(replayNotificationService).notifyReplayReady(audioStream);
-            verify(redisTemplate).delete(List.of(PENDING_KEY, EXPECTED_KEY));
+            InOrder order = inOrder(audioStreamRepository, replayNotificationService, redisTemplate);
+            order.verify(audioStreamRepository).markReplayReady(1L);
+            order.verify(replayNotificationService).notifyReplayReady(audioStream);
+            order.verify(redisTemplate).delete(List.of(PENDING_KEY, EXPECTED_KEY));
+        }
+
+        @Test
+        @DisplayName("READY 전이가 실패하면 알림 없이 pending 키를 유지해 스위퍼가 재시도하게 한다")
+        void keepsPendingWhenMarkReadyThrows() {
+            AudioStream audioStream = StreamFixtures.stream(1L, 10L, 100L, StreamStatus.CLOSED);
+            when(valueOperations.get(EXPECTED_KEY)).thenReturn("1");
+            when(audioStreamRepository.findByPath(STREAM_PATH)).thenReturn(Optional.of(audioStream));
+            when(streamReplayRepository.countByAudioStream_Id(1L)).thenReturn(1L);
+            when(audioStreamRepository.markReplayReady(1L)).thenThrow(new RuntimeException("db down"));
+
+            assertThatCode(() -> recordingUploadService.tryCompleteReplay(STREAM_PATH))
+                    .doesNotThrowAnyException();
+
+            verifyNoInteractions(replayNotificationService);
+            verify(redisTemplate, never()).delete(anyCollection());
+            verify(redisTemplate, never()).delete(anyString());
         }
 
         @Test
