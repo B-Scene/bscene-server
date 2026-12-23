@@ -295,8 +295,8 @@ public class BandRecommendationServiceV2Impl implements BandRecommendationServic
             ColdStartFallback coldStartFallback,
             Map<Long, Double> fatiguePenaltyByBandId
     ) {
-        double genreScore = preferredGenres.contains(band.getGenre()) ? GENRE_MATCH_SCORE : 0;
-        double regionScore = preferredRegions.contains(band.getRegion()) ? REGION_MATCH_SCORE : 0;
+        double genreScore = band.hasAnyGenre(preferredGenres) ? GENRE_MATCH_SCORE : 0;
+        double regionScore = band.hasAnyRegion(preferredRegions) ? REGION_MATCH_SCORE : 0;
         double activityScore = recentActivityBandIds.contains(band.getId()) ? RECENT_ACTIVITY_SCORE : 0;
         double explicitNorm = (genreScore + regionScore + activityScore) / EXPLICIT_MAX_SCORE;
 

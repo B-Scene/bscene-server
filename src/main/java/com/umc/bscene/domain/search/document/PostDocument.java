@@ -77,12 +77,13 @@ public class PostDocument {
     @Field(type = FieldType.Text, analyzer = "korean", searchAnalyzer = "korean_search")
     private String description;
 
-    // 필터용 : 밴드의 장르·지역을 따름 (비정규화)
-    @Field(type = FieldType.Keyword)
-    private String genre;
+    // 필터용 : 밴드의 장르·지역을 따름 (비정규화, 밴드가 복수 선택이라 keyword 배열)
+    // ES 필드명은 genre/region 유지 (SearchService 공통 필터·기존 매핑 호환)
+    @Field(name = "genre", type = FieldType.Keyword)
+    private List<String> genres;
 
-    @Field(type = FieldType.Keyword)
-    private String region;
+    @Field(name = "region", type = FieldType.Keyword)
+    private List<String> regions;
 
     // 정렬(동점 시 최신순)·표시용
     @Field(type = FieldType.Date, format = DateFormat.date_hour_minute_second)
@@ -117,8 +118,8 @@ public class PostDocument {
                 post.getCreatedAt(),
                 band.getId(),
                 band.getName(),
-                band.getGenre(),
-                band.getRegion(),
+                band.getGenres(),
+                band.getRegions(),
                 band.getProfileImageUrl(),
                 post.getTagList().stream().map(PostTag::getTagName).toList(),
                 firstPhotoUrl(post)
@@ -136,8 +137,8 @@ public class PostDocument {
                 .bandName(source.bandName())
                 .tags(source.tags())
                 .description(source.description())
-                .genre(source.bandGenre().name())
-                .region(source.bandRegion().name())
+                .genres(source.bandGenres().stream().map(Enum::name).toList())
+                .regions(source.bandRegions().stream().map(Enum::name).toList())
                 .uploadedAt(source.createdAt())
                 .thumbnailUrl(resolveThumbnailUrl(source))
                 .bandProfileImageUrl(source.bandProfileImageUrl())

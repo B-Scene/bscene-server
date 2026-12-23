@@ -35,8 +35,8 @@ public record PerformanceDetailResponse(
     public record CastingBand(
             Long bandId,
             String name,
-            String genre,                   // 밴드 장르 한글명
-            String region,                  // 밴드 지역 한글명
+            List<String> genres,            // 밴드 장르 한글명 목록
+            List<String> regions,           // 밴드 지역 한글명 목록
             String profileImageUrl
     ) {
     }
@@ -65,8 +65,8 @@ public record PerformanceDetailResponse(
                 List.of(new CastingBand(
                         band.getId(),
                         band.getName(),
-                        band.getGenre().getName(),
-                        band.getRegion().getName(),
+                        band.getGenreNames(),
+                        band.getRegionNames(),
                         band.getProfileImageUrl()
                 ))
         );

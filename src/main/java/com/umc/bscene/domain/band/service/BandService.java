@@ -1,5 +1,6 @@
 package com.umc.bscene.domain.band.service;
 
+import com.umc.bscene.global.media.event.MediaReleasedEvent;
 import com.umc.bscene.domain.band.dto.BandPushMessage;
 import com.umc.bscene.domain.band.dto.FollowerBlock;
 import com.umc.bscene.domain.band.dto.request.BandCreateRequest;
@@ -45,6 +46,7 @@ import com.umc.bscene.domain.user.entity.User;
 import com.umc.bscene.domain.user.enums.UserStatus;
 import com.umc.bscene.domain.user.repository.UserRepository;
 import com.umc.bscene.global.response.CursorPage;
+import com.umc.bscene.global.util.CreationLog;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -53,6 +55,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -87,13 +90,13 @@ public class BandService {
             throw new BandException(BandErrorCode.DUPLICATE_BAND_NAME);
         }
 
-        BandMemberProfile bandMemberProfile = getOwnBandMemberProfile(request.bandMemberProfileId(), ownerId);
+        BandMemberProfile bandMemberProfile = resolveOwnerProfile(ownerId, request);
 
         Band band = Band.builder()
                 .owner(userRepository.getReferenceById(ownerId))
                 .name(request.name())
-                .genre(request.genre())
-                .region(request.region())
+                .genres(new HashSet<>(request.genres()))
+                .regions(new HashSet<>(request.regions()))
                 .profileImageUrl(request.profileImageUrl())
                 .description(request.description())
                 .status(BandStatus.PENDING)
@@ -125,6 +128,7 @@ public class BandService {
         // 검색 색인(BandChangedEvent)은 검수 수락 시점에 발행 — PENDING 밴드는 색인하지 않는다
         notifyCreateRequestedAfterCommit(ownerId, savedBand.getName(), savedBand.getId());
         sendVerifyMessageAfterCommit(creationRequest.getId());
+        CreationLog.afterCommit(CreationLog.Target.BAND, ownerId, savedBand.getId(), savedBand.getId());
 
         return BandResponse.from(savedBand);
     }
@@ -188,16 +192,21 @@ public class BandService {
             );
         }
 
+        String profileImageBefore = band.getProfileImageUrl();
         band.update(
                 request.name(),
-                request.genre(),
-                request.region(),
+                request.genres(),
+                request.regions(),
                 request.profileImageUrl(),
                 request.description()
         );
 
         if (Boolean.TRUE.equals(request.deleteProfileImage())) {
             band.deleteProfileImage();
+        }
+        MediaReleasedEvent released = MediaReleasedEvent.of(profileImageBefore, band.getProfileImageUrl());
+        if (!released.isEmpty()) {
+            eventPublisher.publishEvent(released);
         }
 
         // 검수 중 정보가 바뀌면 Discord 검수 카드도 새 내용으로 갱신 - 운영진이 옛 카드를 보고 승인하는 것 방지
@@ -532,6 +541,20 @@ public class BandService {
         if (!bandPermissionPolicy.canManage(band, userId)) {
             throw new BandException(forbiddenCode);
         }
+    }
+
+    // 오너 프로필: 기존 프로필 선택(bandMemberProfileId) 또는 새 프로필 입력(ownerProfile) 중 정확히 하나
+    private BandMemberProfile resolveOwnerProfile(Long ownerId, BandCreateRequest request) {
+        boolean hasExisting = request.bandMemberProfileId() != null;
+        boolean hasNew = request.ownerProfile() != null;
+
+        if (hasExisting == hasNew) {
+            throw new BandException(BandErrorCode.INVALID_OWNER_PROFILE_INPUT);
+        }
+
+        return hasExisting
+                ? getOwnBandMemberProfile(request.bandMemberProfileId(), ownerId)
+                : bandMemberProfileService.createProfileEntity(ownerId, request.ownerProfile());
     }
 
     private BandMemberProfile getOwnBandMemberProfile(Long bandMemberProfileId, Long userId) {

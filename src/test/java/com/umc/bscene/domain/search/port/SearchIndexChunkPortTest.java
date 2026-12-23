@@ -31,6 +31,7 @@ import org.springframework.context.annotation.Import;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -57,6 +58,10 @@ class SearchIndexChunkPortTest {
     private PostRepository postRepository;
     @Autowired
     private TestEntityManager entityManager;
+
+    // enum 선언 순
+    private static final Genre FIRST_GENRE = Genre.INDIE;
+    private static final Genre SECOND_GENRE = Genre.HARD_ROCK;
 
     private BandPort bandPort;
     private PerformancePort performancePort;
@@ -98,8 +103,8 @@ class SearchIndexChunkPortTest {
 
         BandIndexSource source = chunk1.getFirst();
         assertThat(source.name()).isEqualTo(first.getName());
-        assertThat(source.genre()).isEqualTo(Genre.INDIE);
-        assertThat(source.region()).isEqualTo(Region.SEOUL);
+        assertThat(source.genres()).containsExactly(FIRST_GENRE, SECOND_GENRE);    // enum 선언 순
+        assertThat(source.regions()).containsExactly(Region.SEOUL);
         assertThat(source.createdAt()).isNotNull();
     }
 
@@ -163,7 +168,8 @@ class SearchIndexChunkPortTest {
         assertThat(photoSource.firstMediaUrl()).isEqualTo("first.jpg");    // sortOrder가 가장 작은 이미지
         assertThat(photoSource.bandId()).isEqualTo(accepted.getId());
         assertThat(photoSource.bandName()).isEqualTo(accepted.getName());
-        assertThat(photoSource.bandGenre()).isEqualTo(Genre.INDIE);
+        assertThat(photoSource.bandGenres()).containsExactly(FIRST_GENRE, SECOND_GENRE);
+        assertThat(photoSource.bandRegions()).containsExactly(Region.SEOUL);
         assertThat(photoSource.createdAt()).isNotNull();
 
         PostIndexSource videoSource = chunk1.get(1);
@@ -178,8 +184,8 @@ class SearchIndexChunkPortTest {
                 .owner(owner)
                 .name("밴드" + sequence)
                 .status(status)
-                .genre(Genre.INDIE)
-                .region(Region.SEOUL)
+                .genres(Set.of(SECOND_GENRE, FIRST_GENRE))
+                .regions(Set.of(Region.SEOUL))
                 .build());
     }
 

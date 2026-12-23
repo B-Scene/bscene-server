@@ -63,7 +63,7 @@ class SearchIndexReaderChunkTest {
 
         assertThat(documents).extracting(BandDocument::getId, BandDocument::getPopularity)
                 .containsExactly(tuple(1L, 5L), tuple(2L, 0L));
-        assertThat(documents.getFirst().getGenre()).isEqualTo(Genre.INDIE.name());
+        assertThat(documents.getFirst().getGenres()).containsExactly(Genre.INDIE.name());
     }
 
     @Test
@@ -98,7 +98,7 @@ class SearchIndexReaderChunkTest {
     }
 
     private BandIndexSource bandSource(Long id) {
-        return new BandIndexSource(id, "밴드" + id, "소개", Genre.INDIE, Region.SEOUL,
+        return new BandIndexSource(id, "밴드" + id, "소개", List.of(Genre.INDIE), List.of(Region.SEOUL),
                 LocalDateTime.of(2026, 1, 1, 0, 0), null);
     }
 
@@ -109,7 +109,7 @@ class SearchIndexReaderChunkTest {
 
     private PostIndexSource postSource(Long id, PostType type, List<String> tags, String firstMediaUrl) {
         return new PostIndexSource(id, type, "게시물" + id, "설명", "video-thumb.jpg",
-                LocalDateTime.of(2026, 1, 1, 0, 0), 1L, "밴드", Genre.INDIE, Region.SEOUL, null,
+                LocalDateTime.of(2026, 1, 1, 0, 0), 1L, "밴드", List.of(Genre.INDIE), List.of(Region.SEOUL), null,
                 tags, firstMediaUrl);
     }
 }

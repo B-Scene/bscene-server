@@ -1,5 +1,7 @@
 package com.umc.bscene.domain.performance.controller;
 
+import java.util.List;
+import com.umc.bscene.global.util.DuplicateSubmissionGuard;
 import com.umc.bscene.domain.performance.controller.docs.BandPerformanceApi;
 import com.umc.bscene.domain.performance.controller.docs.FanHomePerformanceApi;
 import com.umc.bscene.domain.performance.dto.request.PerformanceCreateRequest;
@@ -22,6 +24,7 @@ import org.springframework.web.bind.annotation.*;
 public class PerformanceController implements BandPerformanceApi, FanHomePerformanceApi {
 
     private final PerformanceService performanceService;
+    private final DuplicateSubmissionGuard duplicateSubmissionGuard;
 
     // 공연 등록 API (밴드 멤버만 가능)
     @PostMapping("/bands/{bandId}/performances")
@@ -30,7 +33,11 @@ public class PerformanceController implements BandPerformanceApi, FanHomePerform
             @PathVariable Long bandId,
             @Valid @RequestBody PerformanceCreateRequest request
     ) {
-        PerformanceResponse response = performanceService.createPerformance(authMember.getUser().getId(), bandId, request);
+        Long userId = authMember.getUser().getId();
+        // 같은 밴드에 같은 내용을 연달아 등록하면 409
+        PerformanceResponse response = duplicateSubmissionGuard.execute(
+                "performance", userId, List.of(bandId, request),
+                () -> performanceService.createPerformance(userId, bandId, request));
         SuccessResponse<PerformanceResponse> successResponse = SuccessResponse.of(
                 response,
                 PerformanceSuccessCode.PERFORMANCE_CREATE_SUCCESS

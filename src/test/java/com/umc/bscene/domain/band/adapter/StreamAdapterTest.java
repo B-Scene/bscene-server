@@ -33,6 +33,7 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import java.util.HashSet;
 
 /**
  * band 도메인이 stream 도메인에 제공하는 포트 어댑터(BandMemberPort 구현) 단위 테스트.
@@ -69,8 +70,8 @@ class StreamAdapterTest {
                 .id(id)
                 .owner(StreamFixtures.bandUser(ownerId))
                 .name(name)
-                .genre(Genre.INDIE)
-                .region(Region.SEOUL)
+                .genres(new HashSet<>(Set.of(Genre.INDIE)))
+                .regions(new HashSet<>(Set.of(Region.SEOUL)))
                 .profileImageUrl(profileImageUrl)
                 .description("description-" + id)
                 .status(BandStatus.ACCEPTED)
@@ -82,8 +83,8 @@ class StreamAdapterTest {
                 .id(id)
                 .owner(StreamFixtures.bandUser(DEFAULT_OWNER_ID))
                 .name(name)
-                .genre(Genre.INDIE)
-                .region(Region.SEOUL)
+                .genres(new HashSet<>(Set.of(Genre.INDIE)))
+                .regions(new HashSet<>(Set.of(Region.SEOUL)))
                 .status(BandStatus.PENDING)
                 .build();
     }

@@ -4,18 +4,18 @@ import com.umc.bscene.domain.auth.enums.onboarding.Genre;
 import com.umc.bscene.domain.auth.enums.onboarding.Region;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 밴드 문서 색인 원천 (BandPort 청크 조회 결과).
- * 전체 재색인이 엔티티 대신 색인에 필요한 스칼라만 DTO projection으로 읽기 위한 타입 —
- * BandRepository가 JPQL constructor expression으로 바로 만든다.
+ * 스칼라는 DTO projection, 컬렉션(장르·지역)은 청크 id IN 조회로 band 어댑터가 채운다.
  */
 public record BandIndexSource(
         Long id,
         String name,
         String description,
-        Genre genre,
-        Region region,
+        List<Genre> genres,
+        List<Region> regions,
         LocalDateTime createdAt,
         String profileImageUrl
 ) {
