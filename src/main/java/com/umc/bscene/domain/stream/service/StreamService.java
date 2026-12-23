@@ -76,4 +76,7 @@ public interface StreamService {
 
     // 송출자(오너)의 업그레이드 요청 수락. 요청자에게 SSE 이벤트 발송
     void acceptCoHostUpgrade(Long userId, Long liveId, Long requesterId);
+
+    // 라이브 진행 중(OPEN) 송출자(오너)의 공동 진행자 직접 초대. 초대받은 멤버에게 커밋 후 푸시 발송
+    void inviteCoHost(Long userId, Long liveId, Long inviteeId);
 }

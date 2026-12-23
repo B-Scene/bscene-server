@@ -314,6 +314,8 @@ public class RecordingUploadService {
                 return;
             }
 
+            // 목록·재생 노출(READY)을 알림보다 먼저 걸어, 알림을 누른 팔로워가 바로 다시보기를 볼 수 있게 한다
+            audioStreamRepository.markReplayReady(audioStream.getId());
             replayNotificationService.notifyReplayReady(audioStream);
             redisTemplate.delete(List.of(
                     PENDING_KEY_PREFIX + streamPath,
@@ -331,6 +333,7 @@ public class RecordingUploadService {
 
     /*
      * streamPath에 해당하는 /recordings/{streamPath}/ 디렉터리의 .mp4 파일 목록을 반환한다.
+     * 0바이트 파일은 뺀다: uploadResumable이 행 없이 지우므로, 완료 판정의 기대 세그먼트 수에 넣으면 다시보기가 READY가 되지 않는다.
      * 디렉터리가 없거나 IO 오류 시 빈 리스트 반환.
      */
     public List<Path> findSegments(String streamPath) {
@@ -339,10 +342,19 @@ public class RecordingUploadService {
             return dirStream
                     .filter(Files::isRegularFile)
                     .filter(p -> p.getFileName().toString().endsWith(".mp4"))
+                    .filter(RecordingUploadService::hasContent)
                     .sorted()
                     .toList();
         } catch (IOException e) {
             return List.of();
+        }
+    }
+
+    private static boolean hasContent(Path file) {
+        try {
+            return Files.size(file) > 0;
+        } catch (IOException e) {
+            return false;
         }
     }
 

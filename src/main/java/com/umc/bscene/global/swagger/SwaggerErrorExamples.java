@@ -7,6 +7,7 @@ import com.umc.bscene.domain.follow.response.code.FollowErrorCode;
 import com.umc.bscene.domain.notification.response.code.NotificationErrorCode;
 import com.umc.bscene.domain.performance.response.code.PerformanceErrorCode;
 import com.umc.bscene.domain.post.response.code.PostErrorCode;
+import com.umc.bscene.domain.report.response.code.ReportErrorCode;
 import com.umc.bscene.domain.search.response.code.SearchErrorCode;
 import com.umc.bscene.domain.session.enums.code.error.SessionErrorCode;
 import com.umc.bscene.domain.stream.enums.code.error.StreamErrorCode;
@@ -57,7 +58,7 @@ public final class SwaggerErrorExamples {
                         SessionErrorCode.values(), BandErrorCode.values(),
                         PostErrorCode.values(), PerformanceErrorCode.values(), ChatErrorCode.values(),
                         FollowErrorCode.values(), SearchErrorCode.values(), StreamErrorCode.values(),
-                        NotificationErrorCode.values())
+                        NotificationErrorCode.values(), ReportErrorCode.values())
                 .flatMap(Arrays::stream)
                 .filter(code -> referenced.contains(code.getCode()))
                 .collect(Collectors.toMap(BaseResponseCode::getCode, Function.identity()));

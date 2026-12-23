@@ -69,14 +69,13 @@ class DiscordMessageSenderTest {
     @BeforeEach
     void setUp() {
         sender = new DiscordMessageSender(discordWebhookPort, reportHistoryRepository);
-        reportHistory = ReportHistory.builder()
-                .id(REPORT_ID)
+        reportHistory = StreamFixtures.withId(ReportHistory.builder()
                 .targetUser(StreamFixtures.fanUser(TARGET_USER_ID))
                 .reporterId(REPORTER_ID)
                 .reportType(ReportType.ABUSE)
                 .chatMessage(CHAT_MESSAGE)
                 .comment(COMMENT)
-                .build();
+                .build(), REPORT_ID);
     }
 
     @Nested
@@ -142,14 +141,13 @@ class DiscordMessageSenderTest {
         @Test
         @DisplayName("상세 코멘트가 null이어도 발송된다")
         void handlesNullComment() {
-            ReportHistory withoutComment = ReportHistory.builder()
-                    .id(REPORT_ID)
+            ReportHistory withoutComment = StreamFixtures.withId(ReportHistory.builder()
                     .targetUser(StreamFixtures.fanUser(TARGET_USER_ID))
                     .reporterId(REPORTER_ID)
                     .reportType(ReportType.ETC)
                     .chatMessage(CHAT_MESSAGE)
                     .comment(null)
-                    .build();
+                    .build(), REPORT_ID);
 
             sender.sendReportNotification(withoutComment);
 
@@ -210,6 +208,33 @@ class DiscordMessageSenderTest {
             assertThatCode(() -> sender.sendReportNotificationAsync(REPORT_ID)).doesNotThrowAnyException();
 
             verify(discordWebhookPort).send(any(DiscordWebhookRequest.class));
+        }
+    }
+
+    @Nested
+    @DisplayName("sendReplayExpirationFailureAlertAsync()")
+    class SendReplayExpirationFailureAlertAsync {
+
+        @Test
+        @DisplayName("라이브 id·연속 실패 횟수·오류 요약을 순서대로 채운 운영 알림을 보낸다")
+        void buildsAlertPayload() {
+            sender.sendReplayExpirationFailureAlertAsync(77L, 3L, "SdkClientException: network down");
+
+            verify(discordWebhookPort).send(requestCaptor.capture());
+            assertThat(requestCaptor.getValue().content())
+                    .contains("다시보기 만료 삭제 반복 실패")
+                    .containsSubsequence("77", "3", "SdkClientException: network down");
+            verifyNoInteractions(reportHistoryRepository);
+        }
+
+        @Test
+        @DisplayName("웹훅 예외를 삼켜 만료 삭제 스레드로 전파하지 않는다")
+        void swallowsWebhookFailure() {
+            doThrow(new RestClientException("디스코드 웹훅 장애"))
+                    .when(discordWebhookPort).send(any(DiscordWebhookRequest.class));
+
+            assertThatCode(() -> sender.sendReplayExpirationFailureAlertAsync(77L, 3L, "error"))
+                    .doesNotThrowAnyException();
         }
     }
 }

@@ -67,14 +67,13 @@ class DiscordNotifyRetrySchedulerTest {
     }
 
     private ReportHistory report(Long id) {
-        return ReportHistory.builder()
-                .id(id)
+        return StreamFixtures.withId(ReportHistory.builder()
                 .targetUser(StreamFixtures.fanUser(id + 100))
                 .reporterId(id + 200)
                 .reportType(ReportType.ABUSE)
                 .chatMessage("문제 채팅 " + id)
                 .comment("상세 설명 " + id)
-                .build();
+                .build(), id);
     }
 
     @Nested

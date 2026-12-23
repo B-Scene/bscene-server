@@ -1,5 +1,6 @@
 package com.umc.bscene.domain.stream.controller.docs;
 
+import com.umc.bscene.domain.stream.dto.request.CoHostInvitationCreateRequest;
 import com.umc.bscene.domain.stream.dto.request.CoHostInvitationDecisionRequest;
 import com.umc.bscene.domain.stream.dto.request.CoHostUpgradeAcceptRequest;
 import com.umc.bscene.domain.stream.dto.request.ReservationPatchRequest;
@@ -175,13 +176,70 @@ public interface BandLiveApi {
             @ApiResponse(responseCode = "409", description = "요청이 현재 상태와 충돌함", content = @Content(
                     mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = {
                             @ExampleObject(name = "LIVE409_6", ref = "#/components/examples/LIVE409_6"),
-                            @ExampleObject(name = "LIVE409_8", ref = "#/components/examples/LIVE409_8")
+                            @ExampleObject(name = "LIVE409_8", ref = "#/components/examples/LIVE409_8"),
+                            @ExampleObject(name = "LIVE409_13", ref = "#/components/examples/LIVE409_13")
                     }))
     })
     ResponseEntity<SuccessResponse<Void>> acceptCoHostUpgrade(
             @Parameter(hidden = true) AuthMember authMember,
             @Parameter(description = "라이브 ID", example = "1") Long liveId,
             @Valid CoHostUpgradeAcceptRequest request
+    );
+
+    @Operation(tags = "밴드모드_라이브", summary = "방송 중 공동 진행자 초대",
+            description = "방송 중인 라이브의 송출자가 같은 밴드의 정식 멤버를 userId로 공동 진행자로 초대합니다. "
+                    + "초대받은 멤버에게 공동 진행 초대 푸시가 전송되며, 멤버는 공동 진행자 초대 수락 API로 응답한 뒤 라이브 방에 진입해 송출 URL을 받습니다. "
+                    + "과거에 초대를 거절한 멤버는 다시 초대할 수 있고, 이미 초대했거나 확정된 멤버, 공동 송출을 먼저 요청한 멤버는 초대할 수 없습니다.",
+            security = @SecurityRequirement(name = "bearerAuth"),
+            requestBody = @RequestBody(required = true, content = @Content(mediaType = "application/json",
+                    schema = @Schema(implementation = CoHostInvitationCreateRequest.class), examples = {
+                            @ExampleObject(name = "멤버 초대", value = """
+                                    {
+                                      "userId": 1
+                                    }
+                                    """)
+                    })), responses = {
+            @ApiResponse(responseCode = "201", description = "공동 진행자 초대를 보냈습니다.", content = @Content(
+                    mediaType = "application/json", schema = @Schema(implementation = MyApiResponseSchemas.EmptyEnvelope.class),
+                    examples = @ExampleObject(name = "성공", value = """
+                                    {
+                                      "isSuccess": true,
+                                      "status": 201,
+                                      "code": "LIVE201_4",
+                                      "message": "공동 진행자 초대를 보냈습니다.",
+                                      "result": null,
+                                      "timeStamp": "2026-11-28 20:00:00"
+                                    }
+                                    """))),
+            @ApiResponse(responseCode = "400", description = "요청값 또는 형식 오류", content = @Content(
+                    mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = {
+                            @ExampleObject(name = "COMMON_400_2", ref = "#/components/examples/COMMON_400_2"),
+                            @ExampleObject(name = "COMMON_400_3", ref = "#/components/examples/COMMON_400_3"),
+                            @ExampleObject(name = "LIVE400_3", ref = "#/components/examples/LIVE400_3")
+                    })),
+            @ApiResponse(responseCode = "401", ref = "#/components/responses/AuthenticationRequired"),
+            @ApiResponse(responseCode = "403", description = "접근 권한 없음", content = @Content(
+                    mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = {
+                            @ExampleObject(name = "LIVE403_1", ref = "#/components/examples/LIVE403_1")
+                    })),
+            @ApiResponse(responseCode = "404", description = "대상 없음", content = @Content(
+                    mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = {
+                            @ExampleObject(name = "LIVE404_1", ref = "#/components/examples/LIVE404_1"),
+                            @ExampleObject(name = "LIVE404_2", ref = "#/components/examples/LIVE404_2")
+                    })),
+            @ApiResponse(responseCode = "409", description = "요청이 현재 상태와 충돌함", content = @Content(
+                    mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = {
+                            @ExampleObject(name = "LIVE409_6", ref = "#/components/examples/LIVE409_6"),
+                            @ExampleObject(name = "LIVE409_8", ref = "#/components/examples/LIVE409_8"),
+                            @ExampleObject(name = "LIVE409_9", ref = "#/components/examples/LIVE409_9"),
+                            @ExampleObject(name = "LIVE409_13", ref = "#/components/examples/LIVE409_13"),
+                            @ExampleObject(name = "LIVE409_14", ref = "#/components/examples/LIVE409_14")
+                    }))
+    })
+    ResponseEntity<SuccessResponse<Void>> inviteCoHost(
+            @Parameter(hidden = true) AuthMember authMember,
+            @Parameter(description = "라이브 ID", example = "1") Long liveId,
+            @Valid CoHostInvitationCreateRequest request
     );
 
     @Operation(tags = "밴드모드_라이브", summary = "밴드 멤버 조회",
@@ -270,7 +328,10 @@ public interface BandLiveApi {
     );
 
     @Operation(tags = "밴드모드_라이브", summary = "라이브 종료화면 조회",
-            description = "종료된 라이브의 재생 길이(초)와 종료 당시 시청자 수를 송출자가 조회합니다.",
+            description = "종료된 라이브의 재생 길이(초)와 종료 당시 시청자 수를 송출자가 조회합니다. "
+                    + "replayStatus로 다시보기 생성 상태를 조회수 증가 없이 확인할 수 있습니다. "
+                    + "NONE(저장 요청 전), UPLOADING(업로드 중), READY(목록·재생 노출), EXPIRED(보관 기간 72시간이 지나 삭제됨). "
+                    + "다시보기 등록 요청 후 READY가 될 때까지 이 API로 상태를 확인합니다.",
             security = @SecurityRequirement(name = "bearerAuth"), responses = {
             @ApiResponse(responseCode = "200", description = "라이브 종료 화면 조회에 성공했습니다.", content = @Content(
                     mediaType = "application/json", schema = @Schema(implementation = FanLiveApiResponseSchemas.StreamSummaryResponseEnvelope.class),
@@ -283,7 +344,8 @@ public interface BandLiveApi {
                                       "result": {
                                         "title": "오늘 저녁 라이브",
                                         "durationSec": 5025,
-                                        "closedViewerCount": 68
+                                        "closedViewerCount": 68,
+                                        "replayStatus": "UPLOADING"
                                       },
                                       "timeStamp": "2026-11-28 20:00:00"
                                     }
@@ -312,7 +374,9 @@ public interface BandLiveApi {
     );
 
     @Operation(tags = "밴드모드_라이브", summary = "라이브 다시보기 등록",
-            description = "송출자가 종료된 라이브의 녹화본 업로드를 요청합니다. 202는 비동기 저장 요청 접수를 뜻합니다.",
+            description = "송출자가 종료된 라이브의 녹화본 업로드를 요청합니다. 202는 비동기 저장 요청 접수를 뜻합니다. "
+                    + "접수되면 다시보기 상태가 UPLOADING이 되고, 모든 녹화 조각이 올라가면 READY가 되어 목록·재생에 노출됩니다. "
+                    + "상태는 라이브 종료화면 조회(GET /lives/{liveId}/summary)의 replayStatus로 확인합니다.",
             security = @SecurityRequirement(name = "bearerAuth"), responses = {
             @ApiResponse(responseCode = "202", description = "다시보기 저장 요청이 접수되었습니다.", content = @Content(
                     mediaType = "application/json", schema = @Schema(implementation = MyApiResponseSchemas.EmptyEnvelope.class),
@@ -509,7 +573,8 @@ public interface BandLiveApi {
     );
 
     @Operation(tags = "밴드모드_라이브", summary = "라이브 공동 진행자 초대 수락, 거절",
-            description = "해당 라이브의 공동 진행 초대를 받은 본인만 isAccepted로 수락하거나 거절할 수 있습니다. 수락하면 공동 진행자로 입장할 수 있습니다.",
+            description = "해당 라이브의 공동 진행 초대를 받은 본인만 isAccepted로 수락하거나 거절할 수 있습니다. 수락하면 공동 진행자로 입장할 수 있습니다. "
+                    + "예약 중이거나 방송 중인 라이브의 초대에 응답할 수 있으며, 종료되었거나 취소된 라이브의 초대에는 응답할 수 없습니다.",
             security = @SecurityRequirement(name = "bearerAuth"),
             requestBody = @RequestBody(required = true, content = @Content(mediaType = "application/json",
                     schema = @Schema(implementation = CoHostInvitationDecisionRequest.class), examples = {
@@ -548,8 +613,8 @@ public interface BandLiveApi {
                     })),
             @ApiResponse(responseCode = "409", description = "요청이 현재 상태와 충돌함", content = @Content(
                     mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = {
-                            @ExampleObject(name = "LIVE409_5", ref = "#/components/examples/LIVE409_5"),
-                            @ExampleObject(name = "LIVE409_7", ref = "#/components/examples/LIVE409_7")
+                            @ExampleObject(name = "LIVE409_7", ref = "#/components/examples/LIVE409_7"),
+                            @ExampleObject(name = "LIVE409_12", ref = "#/components/examples/LIVE409_12")
                     }))
     })
     ResponseEntity<SuccessResponse<Void>> decideCoHostInvitation(
