@@ -210,4 +210,31 @@ class DiscordMessageSenderTest {
             verify(discordWebhookPort).send(any(DiscordWebhookRequest.class));
         }
     }
+
+    @Nested
+    @DisplayName("sendReplayExpirationFailureAlertAsync()")
+    class SendReplayExpirationFailureAlertAsync {
+
+        @Test
+        @DisplayName("라이브 id·연속 실패 횟수·오류 요약을 순서대로 채운 운영 알림을 보낸다")
+        void buildsAlertPayload() {
+            sender.sendReplayExpirationFailureAlertAsync(77L, 3L, "SdkClientException: network down");
+
+            verify(discordWebhookPort).send(requestCaptor.capture());
+            assertThat(requestCaptor.getValue().content())
+                    .contains("다시보기 만료 삭제 반복 실패")
+                    .containsSubsequence("77", "3", "SdkClientException: network down");
+            verifyNoInteractions(reportHistoryRepository);
+        }
+
+        @Test
+        @DisplayName("웹훅 예외를 삼켜 만료 삭제 스레드로 전파하지 않는다")
+        void swallowsWebhookFailure() {
+            doThrow(new RestClientException("디스코드 웹훅 장애"))
+                    .when(discordWebhookPort).send(any(DiscordWebhookRequest.class));
+
+            assertThatCode(() -> sender.sendReplayExpirationFailureAlertAsync(77L, 3L, "error"))
+                    .doesNotThrowAnyException();
+        }
+    }
 }

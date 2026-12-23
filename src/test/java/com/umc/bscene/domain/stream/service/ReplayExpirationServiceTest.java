@@ -12,7 +12,12 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.core.task.TaskRejectedException;
+import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.scheduling.TaskScheduler;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -28,6 +33,8 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
@@ -45,6 +52,8 @@ import static org.mockito.Mockito.when;
  * - 스캔은 "다음 1시간 안에 만료되는" 라이브까지만 조회하고, 실행 대기 중인 라이브는 중복 예약하지 않는다
  * - 실행 시 라이브의 세그먼트를 전부 지우며, 모든 S3 삭제가 끝난 뒤에만 DB 행을 일괄 삭제한다
  * - 실패하면 예약 표시를 풀어 다음 스캔에서 재시도할 수 있다
+ * - 라이브별 연속 실패 횟수를 Redis에 쌓아 상한(3회)에 닿을 때와 이후 24회마다 운영 알림을 보낸다
+ * - 목록·재생의 노출 컷오프는 삭제 예약과 같은 식(firstPostedAt + 72h <= now)이다
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("ReplayExpirationService")
@@ -65,11 +74,34 @@ class ReplayExpirationServiceTest {
     @Mock
     private TaskScheduler taskScheduler;
 
+    @Mock
+    private StringRedisTemplate redisTemplate;
+
+    @Mock
+    private ValueOperations<String, String> valueOperations;
+
+    @Mock
+    private DiscordMessageSender discordMessageSender;
+
     private ReplayExpirationService service;
+
+    private static final String FAILURE_KEY = "replay-expire-fail:" + LIVE_ID;
 
     @BeforeEach
     void setUp() {
-        service = new ReplayExpirationService(streamReplayRepository, s3Client, taskScheduler, BUCKET, CLOCK);
+        service = new ReplayExpirationService(
+                streamReplayRepository, s3Client, taskScheduler, redisTemplate, discordMessageSender, BUCKET, CLOCK);
+    }
+
+    /** 실패 카운트 INCR이 호출 순서대로 주어진 값을 돌려주도록 스텁한다. */
+    private void givenFailureCounts(Long first, Long... rest) {
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.increment(FAILURE_KEY)).thenReturn(first, rest);
+    }
+
+    private void givenS3DeleteFails() {
+        when(s3Client.deleteObject(any(DeleteObjectRequest.class)))
+                .thenThrow(SdkClientException.create("network down"));
     }
 
     private void givenExpiringLive(LocalDateTime firstPostedAt) {
@@ -182,6 +214,10 @@ class ReplayExpirationServiceTest {
                             tuple(BUCKET, "recordings/live/a.mp4"),
                             tuple(BUCKET, "recordings/live/b.mp4")
                     );
+
+            // 삭제에 성공하면 연속 실패 횟수를 지우고 알림은 보내지 않는다
+            verify(redisTemplate).delete(FAILURE_KEY);
+            verifyNoInteractions(discordMessageSender);
         }
 
         @Test
@@ -192,6 +228,7 @@ class ReplayExpirationServiceTest {
             when(s3Client.deleteObject(any(DeleteObjectRequest.class)))
                     .thenReturn(DeleteObjectResponse.builder().build())
                     .thenThrow(SdkClientException.create("network down"));
+            givenFailureCounts(1L);
 
             service.reserveExpiringReplays();
             captureScheduledTask().run();
@@ -213,6 +250,117 @@ class ReplayExpirationServiceTest {
 
             verifyNoInteractions(s3Client);
             verify(streamReplayRepository, never()).deleteAllByIdInBatch(anyIterable());
+        }
+    }
+
+    @Nested
+    @DisplayName("삭제 실패 횟수와 운영 알림")
+    class DeleteFailureAlert {
+
+        @Test
+        @DisplayName("삭제가 실패하면 라이브별 실패 횟수를 Redis에 1 올리고 TTL을 갱신하며, 상한 전에는 알리지 않는다")
+        void countsFailureInRedisWithoutAlertBelowThreshold() {
+            givenSegments();
+            givenS3DeleteFails();
+            givenFailureCounts(1L, 2L);
+
+            service.deleteExpired(LIVE_ID);
+            service.deleteExpired(LIVE_ID);
+
+            verify(valueOperations, times(2)).increment(FAILURE_KEY);
+            verify(redisTemplate, times(2)).expire(FAILURE_KEY, ReplayExpirationService.DELETE_FAILURE_KEY_TTL);
+            verify(streamReplayRepository, never()).deleteAllByIdInBatch(anyIterable());
+            verifyNoInteractions(discordMessageSender);
+        }
+
+        @Test
+        @DisplayName("연속 실패가 상한(3회)에 닿으면 라이브 id·횟수·오류 요약으로 디스코드 운영 알림을 한 번 보낸다")
+        void alertsOnceWhenReachingThreshold() {
+            givenSegments();
+            givenS3DeleteFails();
+            givenFailureCounts(3L, 4L);
+
+            service.deleteExpired(LIVE_ID);
+            service.deleteExpired(LIVE_ID);
+
+            ArgumentCaptor<String> summaryCaptor = ArgumentCaptor.forClass(String.class);
+            verify(discordMessageSender, times(1))
+                    .sendReplayExpirationFailureAlertAsync(eq(LIVE_ID), eq(3L), summaryCaptor.capture());
+            assertThat(summaryCaptor.getValue()).contains("SdkClientException", "network down");
+        }
+
+        @Test
+        @DisplayName("TTL 갱신(expire)이 실패해도 상한에 닿은 횟수의 알림은 빠지지 않는다")
+        void alertsEvenWhenExpireFails() {
+            givenSegments();
+            givenS3DeleteFails();
+            givenFailureCounts(3L);
+            when(redisTemplate.expire(FAILURE_KEY, ReplayExpirationService.DELETE_FAILURE_KEY_TTL))
+                    .thenThrow(new RedisConnectionFailureException("redis down"));
+
+            service.deleteExpired(LIVE_ID);
+
+            verify(discordMessageSender).sendReplayExpirationFailureAlertAsync(eq(LIVE_ID), eq(3L), anyString());
+        }
+
+        @Test
+        @DisplayName("Redis 장애로 횟수를 못 세도 예외가 새지 않고, 예약 표시가 풀려 다음 스캔에서 다시 예약된다")
+        void redisFailureDoesNotBlockRetry() {
+            givenExpiringLive(NOW.minusHours(72));
+            givenSegments();
+            givenS3DeleteFails();
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            when(valueOperations.increment(FAILURE_KEY))
+                    .thenThrow(new RedisConnectionFailureException("redis down"));
+
+            service.reserveExpiringReplays();
+            captureScheduledTask().run();
+            service.reserveExpiringReplays();
+
+            verify(taskScheduler, times(2)).schedule(any(Runnable.class), any(Instant.class));
+            verifyNoInteractions(discordMessageSender);
+        }
+
+        @Test
+        @DisplayName("실패 횟수 초기화(Redis 삭제)가 실패해도 성공한 삭제를 실패로 세지 않는다")
+        void clearFailureDoesNotCountAsDeleteFailure() {
+            givenSegments();
+            when(redisTemplate.delete(FAILURE_KEY)).thenThrow(new RedisConnectionFailureException("redis down"));
+
+            service.deleteExpired(LIVE_ID);
+
+            verify(streamReplayRepository).deleteAllByIdInBatch(List.of(1L, 2L));
+            verify(redisTemplate, never()).opsForValue();
+            verify(discordMessageSender, never()).sendReplayExpirationFailureAlertAsync(anyLong(), anyLong(), anyString());
+        }
+
+        @ParameterizedTest(name = "연속 실패 {0}회 → 알림 {1}")
+        @CsvSource({
+                "1, false",
+                "2, false",
+                "3, true",     // 첫 알림
+                "4, false",
+                "26, false",
+                "27, true",    // 첫 알림 후 24회(약 하루) 뒤 재알림
+                "51, true"
+        })
+        void alertsAtThresholdAndEveryRealertInterval(long failures, boolean expected) {
+            assertThat(ReplayExpirationService.shouldAlert(failures)).isEqualTo(expected);
+        }
+    }
+
+    @Nested
+    @DisplayName("노출 컷오프")
+    class RetentionCutoff {
+
+        @Test
+        @DisplayName("컷오프는 now - 72h이고, 첫 게시 시각이 컷오프와 같으면 만료(삭제 예약 시각과 같은 경계)다")
+        void cutoffMatchesDeletionBoundary() {
+            assertThat(ReplayExpirationService.retentionCutoff(NOW)).isEqualTo(NOW.minusHours(72));
+
+            assertThat(ReplayExpirationService.isExpired(NOW.minusHours(72), NOW)).isTrue();
+            assertThat(ReplayExpirationService.isExpired(NOW.minusHours(73), NOW)).isTrue();
+            assertThat(ReplayExpirationService.isExpired(NOW.minusHours(72).plusSeconds(1), NOW)).isFalse();
         }
     }
 }

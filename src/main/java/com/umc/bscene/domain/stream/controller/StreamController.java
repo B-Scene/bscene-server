@@ -2,6 +2,7 @@ package com.umc.bscene.domain.stream.controller;
 
 import com.umc.bscene.domain.stream.controller.docs.BandLiveApi;
 import com.umc.bscene.domain.stream.controller.docs.FanLiveApi;
+import com.umc.bscene.domain.stream.dto.request.CoHostInvitationCreateRequest;
 import com.umc.bscene.domain.stream.dto.request.CoHostInvitationDecisionRequest;
 import com.umc.bscene.domain.stream.dto.request.CoHostUpgradeAcceptRequest;
 import com.umc.bscene.domain.stream.dto.request.ReportUserRequest;
@@ -340,6 +341,24 @@ public class StreamController implements FanLiveApi, BandLiveApi {
         return ResponseEntity
                 .status(HttpStatus.OK)
                 .body(new SuccessResponse<>(null, StreamSuccessCode.CO_HOST_UPGRADE_ACCEPT_SUCCESS));
+    }
+
+    // 라이브 진행 중 송출자(오너)의 공동 진행자 직접 초대. 초대받은 멤버는 푸시를 받고 PATCH co-host-invitation으로 수락한다
+    @PostMapping("/{liveId}/co-host-invitation")
+    public ResponseEntity<SuccessResponse<Void>> inviteCoHost(
+            @AuthenticationPrincipal AuthMember authMember,
+            @PathVariable Long liveId,
+            @Valid @RequestBody CoHostInvitationCreateRequest request
+    ) {
+        streamService.inviteCoHost(
+                authMember.getUser().getId(),
+                liveId,
+                request.userId()
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(new SuccessResponse<>(null, StreamSuccessCode.CO_HOST_INVITATION_SUCCESS));
     }
 
     @GetMapping("/{liveId}/reservation")

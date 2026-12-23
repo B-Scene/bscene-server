@@ -192,12 +192,16 @@ public class StreamConfig {
             StreamReplayRepository streamReplayRepository,
             S3Client s3Client,
             @Qualifier("replayExpirationTaskScheduler") TaskScheduler replayExpirationTaskScheduler,
+            StringRedisTemplate stringRedisTemplate,
+            DiscordMessageSender discordMessageSender,
             @Value("${object-storage.recording-bucket}") String bucket
     ) {
         return new ReplayExpirationService(
                 streamReplayRepository,
                 s3Client,
                 replayExpirationTaskScheduler,
+                stringRedisTemplate,
+                discordMessageSender,
                 bucket,
                 Clock.systemDefaultZone()
         );

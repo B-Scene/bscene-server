@@ -917,6 +917,7 @@ class SwaggerOpenApiTest {
             operations.add(location);
             assertThat(operation.at("/security/0").has("bearerAuth")).as(location).isTrue();
             boolean hasBody = List.of("post /lives", "post /lives/{liveId}/co-host/acceptance",
+                    "post /lives/{liveId}/co-host-invitation",
                     "patch /lives/{liveId}/reservation", "patch /lives/{liveId}/co-host-invitation").contains(location);
             assertThat(operation.has("requestBody")).as(location).isEqualTo(hasBody);
             if (hasBody) {
@@ -930,7 +931,7 @@ class SwaggerOpenApiTest {
                 return;
             }
             String status = switch (location) {
-                case "post /lives", "post /lives/{liveId}/co-host" -> "201";
+                case "post /lives", "post /lives/{liveId}/co-host", "post /lives/{liveId}/co-host-invitation" -> "201";
                 case "post /lives/{liveId}/replay" -> "202";
                 default -> "200";
             };
@@ -952,6 +953,7 @@ class SwaggerOpenApiTest {
                 "get /lives/{liveId}/reservation",
                 "patch /lives/{liveId}/reservation",
                 "delete /lives/{liveId}/reservation",
+                "post /lives/{liveId}/co-host-invitation",
                 "patch /lives/{liveId}/co-host-invitation");
         assertThat(paths.path("/lives/{liveId}").at("/post/responses/200/content/application~1json/examples/밴드 송출자/value")
                 .at("/result/playback/protocol").asText()).isEqualTo("WHIP");

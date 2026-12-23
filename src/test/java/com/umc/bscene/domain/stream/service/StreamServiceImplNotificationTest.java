@@ -829,6 +829,7 @@ class StreamServiceImplNotificationTest {
                     .transitionStatus(any(), any(), any());
         }
 
+        // 예약 상태가 아니라는 LIVE409_5가 아니라, 종료·취소된 라이브의 초대라는 전용 코드(LIVE409_12)로 응답한다
         @ParameterizedTest(name = "{0} 상태에서는 초대에 응답할 수 없다")
         @EnumSource(
                 value = StreamStatus.class,
@@ -858,11 +859,12 @@ class StreamServiceImplNotificationTest {
                             ((StreamException) exception)
                                     .getBaseResponseCode())
                     .isEqualTo(
-                            StreamErrorCode.AUDIO_STREAM_NOT_SCHEDULED
+                            StreamErrorCode.CO_HOST_INVITATION_LIVE_ENDED
                     );
 
             verify(streamMemberRepository, never())
                     .transitionStatus(any(), any(), any());
+            verifyNoInteractions(notifyPort);
         }
 
         @Test
@@ -892,7 +894,7 @@ class StreamServiceImplNotificationTest {
                             ((StreamException) exception)
                                     .getBaseResponseCode())
                     .isEqualTo(
-                            StreamErrorCode.AUDIO_STREAM_NOT_SCHEDULED
+                            StreamErrorCode.CO_HOST_INVITATION_LIVE_ENDED
                     );
 
             verify(streamMemberRepository, never())
