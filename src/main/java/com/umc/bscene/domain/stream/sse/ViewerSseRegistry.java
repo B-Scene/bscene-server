@@ -3,7 +3,9 @@ package com.umc.bscene.domain.stream.sse;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -129,6 +131,29 @@ public class ViewerSseRegistry {
             Presence presence = users.get(userId);
             if (presence == null) continue; // SSE 미접속 유저는 조용히 건너뛴다
             presence.emitters.forEach(emitter -> sendEvent(emitter, eventName, payload));
+        }
+    }
+
+    /**
+     * liveId 방의 모든 연결(진행자·청취자·보기 전용)에 마지막 named 이벤트를 보내고 연결을 닫는다. 라이브 종료 전용.
+     * <p>
+     * 방을 레지스트리에서 먼저 떼어낸 뒤 전송·종료한다. 그래야 종료 콜백(removeEmitter → onLastGone)이
+     * 이미 끝난 방에 viewerCount를 다시 브로드캐스트하지 않고, 하트비트도 이 연결들을 더 순회하지 않는다.
+     * 떼어낸 방의 콜백은 프레젠스(viewer ZSet)를 지우지 않지만, 하트비트 갱신이 멈추므로 sweepStale이 정리한다.
+     */
+    public void sendAndCloseRoom(Long liveId, String eventName, Object payload) {
+        Map<Long, Presence> users = rooms.remove(liveId);
+        Set<SseEmitter> watching = watchers.remove(liveId);
+
+        List<SseEmitter> targets = new ArrayList<>();
+        if (users != null)
+            users.values().forEach(presence -> targets.addAll(presence.emitters));
+        if (watching != null)
+            targets.addAll(watching);
+
+        for (SseEmitter emitter : targets) {
+            sendEvent(emitter, eventName, payload);
+            try { emitter.complete(); } catch (Exception ignored) { /* 이미 끊긴 연결이면 무시 */ }
         }
     }
 

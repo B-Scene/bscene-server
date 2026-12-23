@@ -552,4 +552,107 @@ class ViewerSseRegistryTest {
             assertThat(connectedHandler.sentEvents()).isEmpty();
         }
     }
+
+    @Nested
+    @DisplayName("sendAndCloseRoom - 라이브 종료 알림")
+    class SendAndCloseRoom {
+
+        private static final String EVENT = "liveEnded";
+
+        @Test
+        @DisplayName("진행자·청취자·보기 전용 구독자 전원이 종료 이벤트를 받고 연결이 닫힌다")
+        void notifiesAndCompletesEveryConnectionInRoom() {
+            SseEmitter broadcaster = registry.register(LIVE_A, 1L, false, () -> { });
+            SseEmitter listener = registry.register(LIVE_A, 2L, true, () -> { });
+            SseEmitter watcher = registry.registerWatchOnly(LIVE_A);
+            TestSseHandler broadcasterHandler = TestSseHandler.attach(broadcaster);
+            TestSseHandler listenerHandler = TestSseHandler.attach(listener);
+            TestSseHandler watcherHandler = TestSseHandler.attach(watcher);
+
+            registry.sendAndCloseRoom(LIVE_A, EVENT, "payload-end");
+
+            for (TestSseHandler handler : List.of(broadcasterHandler, listenerHandler, watcherHandler)) {
+                assertThat(handler.sentEvents()).hasSize(1);
+                assertThat(handler.sentEvents().getFirst())
+                        .contains(EVENT)
+                        .contains("payload-end");
+                assertThat(handler.isCompleted()).isTrue();
+            }
+        }
+
+        @Test
+        @DisplayName("닫힌 방에는 이후 브로드캐스트·하트비트가 가지 않는다")
+        void closedRoomIsDetached() {
+            SseEmitter listener = registry.register(LIVE_A, 2L, true, () -> { });
+            SseEmitter watcher = registry.registerWatchOnly(LIVE_A);
+            TestSseHandler listenerHandler = TestSseHandler.attach(listener);
+            TestSseHandler watcherHandler = TestSseHandler.attach(watcher);
+
+            registry.sendAndCloseRoom(LIVE_A, EVENT, "p");
+            registry.broadcast(LIVE_A, 3);
+            List<Long> alive = new ArrayList<>();
+            registry.pingAndCollectAlive((liveId, userId) -> alive.add(userId));
+
+            assertThat(listenerHandler.sentEvents()).hasSize(1);
+            assertThat(watcherHandler.sentEvents()).hasSize(1);
+            assertThat(alive).isEmpty();
+        }
+
+        @Test
+        @DisplayName("종료 후 연결 정리 콜백이 돌아도 onLastGone(카운트 재브로드캐스트)이 실행되지 않는다")
+        void completionAfterCloseDoesNotRunOnLastGone() {
+            AtomicInteger lastGone = new AtomicInteger();
+            SseEmitter listener = registry.register(LIVE_A, 2L, true, lastGone::incrementAndGet);
+            TestSseHandler listenerHandler = TestSseHandler.attach(listener);
+
+            registry.sendAndCloseRoom(LIVE_A, EVENT, "p");
+            listenerHandler.fireCompletion();
+
+            assertThat(lastGone.get()).isZero();
+        }
+
+        @Test
+        @DisplayName("다른 방의 연결은 영향을 받지 않는다")
+        void otherRoomIsUntouched() {
+            SseEmitter otherRoom = registry.register(LIVE_B, 3L, true, () -> { });
+            SseEmitter otherWatcher = registry.registerWatchOnly(LIVE_B);
+            TestSseHandler otherRoomHandler = TestSseHandler.attach(otherRoom);
+            TestSseHandler otherWatcherHandler = TestSseHandler.attach(otherWatcher);
+            registry.register(LIVE_A, 2L, true, () -> { });
+
+            registry.sendAndCloseRoom(LIVE_A, EVENT, "p");
+            registry.broadcast(LIVE_B, 4);
+
+            assertThat(otherRoomHandler.isCompleted()).isFalse();
+            assertThat(otherWatcherHandler.isCompleted()).isFalse();
+            assertThat(otherRoomHandler.sentEvents()).hasSize(1).allMatch(e -> e.contains("viewerCount"));
+            assertThat(otherWatcherHandler.sentEvents()).hasSize(1).allMatch(e -> e.contains("viewerCount"));
+        }
+
+        @Test
+        @DisplayName("죽은 emitter가 있어도 나머지 구독자 전송·종료가 중단되지 않는다")
+        void deadEmitterDoesNotStopOthers() {
+            SseEmitter dead = registry.register(LIVE_A, 1L, true, () -> { });
+            SseEmitter alive = registry.register(LIVE_A, 2L, true, () -> { });
+            SseEmitter watcher = registry.registerWatchOnly(LIVE_A);
+            TestSseHandler deadHandler = TestSseHandler.attach(dead);
+            TestSseHandler aliveHandler = TestSseHandler.attach(alive);
+            TestSseHandler watcherHandler = TestSseHandler.attach(watcher);
+            deadHandler.failSubsequentSends();
+
+            assertThatCode(() -> registry.sendAndCloseRoom(LIVE_A, EVENT, "p")).doesNotThrowAnyException();
+
+            assertThat(deadHandler.completedWithErrors()).hasSize(1);
+            assertThat(aliveHandler.sentEvents()).hasSize(1);
+            assertThat(aliveHandler.isCompleted()).isTrue();
+            assertThat(watcherHandler.sentEvents()).hasSize(1);
+            assertThat(watcherHandler.isCompleted()).isTrue();
+        }
+
+        @Test
+        @DisplayName("구독자가 없는 방이면 예외 없이 조용히 무시된다")
+        void emptyRoomIsNoop() {
+            assertThatCode(() -> registry.sendAndCloseRoom(999L, EVENT, "p")).doesNotThrowAnyException();
+        }
+    }
 }

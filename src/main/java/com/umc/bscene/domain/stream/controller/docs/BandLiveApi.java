@@ -294,7 +294,10 @@ public interface BandLiveApi {
     );
 
     @Operation(tags = "밴드모드_라이브", summary = "라이브 종료",
-            description = "송출자가 라이브를 종료하고 종료 시점의 시청자 수를 저장합니다.",
+            description = "송출자가 라이브를 종료하고 종료 시점의 시청자 수를 저장합니다. "
+                    + "종료 후 시청자 수 SSE 구독자 전원에게 liveEnded 이벤트를, 라이브 채팅에 system.event live-ended 프레임을 보내고 "
+                    + "남은 진행자 WHIP 송출 세션을 끊습니다. "
+                    + "송출이 끊기거나 시작되지 않아 서버가 라이브를 자동 종료한 경우에도 같은 이벤트를 보냅니다.",
             security = @SecurityRequirement(name = "bearerAuth"), responses = {
             @ApiResponse(responseCode = "200", description = "라이브 종료에 성공했습니다.", content = @Content(
                     mediaType = "application/json", schema = @Schema(implementation = MyApiResponseSchemas.EmptyEnvelope.class),
