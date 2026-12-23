@@ -1,5 +1,8 @@
 package com.umc.bscene.domain.post.service;
 
+import java.util.ArrayList;
+import com.umc.bscene.domain.post.event.PostDeletedEvent;
+import com.umc.bscene.global.media.event.MediaReleasedEvent;
 import com.umc.bscene.domain.band.entity.Band;
 import com.umc.bscene.domain.band.enums.BandMemberStatus;
 import com.umc.bscene.domain.band.exception.BandException;
@@ -23,6 +26,7 @@ import com.umc.bscene.domain.post.port.FollowPort;
 import com.umc.bscene.domain.post.port.NotifyPort;
 import com.umc.bscene.domain.post.repository.PostRepository;
 import com.umc.bscene.domain.post.response.code.PostErrorCode;
+import com.umc.bscene.global.util.CreationLog;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
@@ -83,6 +87,7 @@ public class PostService {
 
         // 검색 색인 동기화 (VIDEO 여부 판단은 리스너 몫 — 다른 타입이면 무시됨)
         eventPublisher.publishEvent(new PostChangedEvent(savedPost.getId()));
+        CreationLog.afterCommit(CreationLog.Target.POST, userId, savedPost.getId(), bandId);
 
         return PostCreateResponse.from(savedPost);
     }
@@ -135,6 +140,7 @@ public class PostService {
         Post post = getPost(postId);
         validateBandMember(post.getBand(), userId);
         validateTagCount(request.tags());
+        List<String> filesBefore = fileUrls(post);
 
         post.update(request.title(), request.description(), request.thumbnailUrl());
 
@@ -149,6 +155,8 @@ public class PostService {
             addTagList(post, request.tags());
         }
 
+        publishReleased(MediaReleasedEvent.of(filesBefore, fileUrls(post)));
+
         // 검색 색인 동기화 (커밋 후 search 도메인 리스너가 비동기 처리)
         eventPublisher.publishEvent(new PostChangedEvent(postId));
 
@@ -158,13 +166,33 @@ public class PostService {
     // 콘텐츠 삭제 (밴드 멤버만 가능)
     @Transactional
     public void deletePost(Long userId, Long postId) {
-        Post post = getPost(postId);
+        // 삭제 중에 댓글·좋아요가 새로 붙으면 FK 위반(500)이 나므로 게시물 행을 잠그고 시작한다
+        Post post = postRepository.findByIdForUpdate(postId)
+                .orElseThrow(() -> new PostException(PostErrorCode.POST_NOT_FOUND));
         validateBandMember(post.getBand(), userId);
+        List<String> filesBefore = fileUrls(post);
 
         postRepository.delete(post);
 
+        // 게시물 파일은 삭제 후보로, 이 게시물을 가리키는 알림은 같은 트랜잭션에서 정리
+        publishReleased(MediaReleasedEvent.of(filesBefore, List.of()));
+        eventPublisher.publishEvent(new PostDeletedEvent(postId));
+
         // 검색 색인 동기화 (하드 삭제 → 리스너가 검색 문서 삭제로 처리)
         eventPublisher.publishEvent(new PostChangedEvent(postId));
+    }
+
+    private static List<String> fileUrls(Post post) {
+        List<String> urls = new ArrayList<>();
+        urls.add(post.getThumbnailUrl());
+        post.getMediaList().forEach(media -> urls.add(media.getMediaUrl()));
+        return urls;
+    }
+
+    private void publishReleased(MediaReleasedEvent event) {
+        if (!event.isEmpty()) {
+            eventPublisher.publishEvent(event);
+        }
     }
 
     private void addMediaList(Post post, List<String> mediaUrls) {

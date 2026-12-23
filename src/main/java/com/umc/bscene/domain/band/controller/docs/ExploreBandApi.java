@@ -33,8 +33,8 @@ public interface ExploreBandApi {
                                           {
                                             "bandId": 300,
                                             "name": "세렝게티",
-                                            "genre": "INDIE",
-                                            "region": "SEOUL",
+                                            "genres": ["INDIE"],
+                                            "regions": ["SEOUL"],
                                             "profileImageUrl": null,
                                             "description": "세렝게티는 아프로 소울 펑크를 구사하는 남성 3인조 록 밴드이다.",
                                             "score": 7.118250000000001,
@@ -43,8 +43,8 @@ public interface ExploreBandApi {
                                           {
                                             "bandId": 211,
                                             "name": "얄개들",
-                                            "genre": "INDIE",
-                                            "region": "SEOUL",
+                                            "genres": ["INDIE"],
+                                            "regions": ["SEOUL"],
                                             "profileImageUrl": null,
                                             "description": "얄개들은 직설적인 가사와 펑크 에너지를 내세우는 인디 록 밴드이다.",
                                             "score": 6.97325,
@@ -86,8 +86,8 @@ public interface ExploreBandApi {
                                       "result": {
                                         "bandId": 1,
                                         "name": "WAVY",
-                                        "genre": "INDIE",
-                                        "region": "SEOUL",
+                                        "genres": ["INDIE"],
+                                        "regions": ["SEOUL"],
                                         "profileImageUrl": "https://cdn.bscene.com/band-profile.jpg",
                                         "description": "몽환적인 사운드와 감각적인 스타일로 주목받는 3인조 밴드",
                                         "followerCount": 560,
@@ -107,8 +107,8 @@ public interface ExploreBandApi {
                                       "result": {
                                         "bandId": 1,
                                         "name": "WAVY",
-                                        "genre": "INDIE",
-                                        "region": "SEOUL",
+                                        "genres": ["INDIE"],
+                                        "regions": ["SEOUL"],
                                         "profileImageUrl": "https://cdn.bscene.com/band-profile.jpg",
                                         "description": "몽환적인 사운드와 감각적인 스타일로 주목받는 3인조 밴드",
                                         "followerCount": 560,

@@ -20,6 +20,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -50,7 +51,8 @@ class ReportAdapterTest {
     }
 
     private Post post(Long id) {
-        Band band = Band.builder().id(BAND_ID).name("밴드").genre(Genre.HARD_ROCK).region(Region.SEOUL).build();
+        Band band = Band.builder().id(BAND_ID).name("밴드")
+                .genres(Set.of(Genre.HARD_ROCK)).regions(Set.of(Region.SEOUL)).build();
         return Post.builder().id(id).band(band).type(PostType.TEXT).title("제목").build();
     }
 

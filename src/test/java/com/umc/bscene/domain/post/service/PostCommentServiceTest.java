@@ -45,9 +45,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.util.HashSet;
 
 // 게시물 댓글 목록(내 댓글 분리·차단 필터·커서)/작성/수정/삭제 단위테스트.
 @ExtendWith(MockitoExtension.class)
@@ -91,7 +93,7 @@ class PostCommentServiceTest {
     }
 
     private Post post() {
-        Band band = Band.builder().id(BAND_ID).name("밴드").genre(Genre.HARD_ROCK).region(Region.SEOUL)
+        Band band = Band.builder().id(BAND_ID).name("밴드").genres(new HashSet<>(Set.of(Genre.HARD_ROCK))).regions(new HashSet<>(Set.of(Region.SEOUL)))
                 .profileImageUrl("밴드이미지").build();
         return Post.builder().id(POST_ID).band(band).type(PostType.TEXT).title("제목").description("설명").build();
     }
@@ -109,8 +111,10 @@ class PostCommentServiceTest {
                 .bandMemberProfile(memberProfile(PROFILE_ID)).content(content).build();
     }
 
+    // 조회(getComments)는 일반 조회, 작성·삭제는 잠금 조회를 쓴다
     private void mockPostExists() {
-        when(postRepository.findById(POST_ID)).thenReturn(Optional.of(post()));
+        lenient().when(postRepository.findById(POST_ID)).thenReturn(Optional.of(post()));
+        lenient().when(postRepository.findByIdForUpdate(POST_ID)).thenReturn(Optional.of(post()));
     }
 
     // ---------- getComments ----------
@@ -261,7 +265,7 @@ class PostCommentServiceTest {
 
     @Test
     void createComment_게시물이_없으면_예외() {
-        when(postRepository.findById(POST_ID)).thenReturn(Optional.empty());
+        when(postRepository.findByIdForUpdate(POST_ID)).thenReturn(Optional.empty());
 
         PostException exception = assertThrows(PostException.class,
                 () -> service.createComment(USER_ID, POST_ID, new PostCommentRequest("댓글")));
@@ -398,6 +402,7 @@ class PostCommentServiceTest {
 
     @Test
     void deleteComment_남의_댓글이면_예외() {
+        mockPostExists();
         when(postCommentRepository.findById(COMMENT_ID))
                 .thenReturn(Optional.of(comment(COMMENT_ID, OTHER_USER_ID, "남의 댓글")));
 
@@ -410,6 +415,7 @@ class PostCommentServiceTest {
 
     @Test
     void deleteComment_성공시_삭제하고_commentId만_반환한다() {
+        mockPostExists();
         PostComment comment = comment(COMMENT_ID, USER_ID, "댓글");
         when(postCommentRepository.findById(COMMENT_ID)).thenReturn(Optional.of(comment));
 

@@ -28,6 +28,8 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.util.HashSet;
+import java.util.Set;
 
 @ExtendWith(MockitoExtension.class)
 class BandWithdrawalServiceTest {
@@ -111,8 +113,8 @@ class BandWithdrawalServiceTest {
                 .id(BAND_ID)
                 .owner(User.builder().id(USER_ID).build())
                 .name("밴드")
-                .genre(Genre.INDIE)
-                .region(Region.SEOUL)
+                .genres(new HashSet<>(Set.of(Genre.INDIE)))
+                .regions(new HashSet<>(Set.of(Region.SEOUL)))
                 .status(status)
                 .build();
     }

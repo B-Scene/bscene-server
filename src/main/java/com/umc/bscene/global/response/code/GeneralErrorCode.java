@@ -53,6 +53,11 @@ public enum GeneralErrorCode implements BaseResponseCode{
             "COMMON_405_1",
             "지원하지 않는 HTTP 메소드입니다."
     ),
+    DUPLICATE_REQUEST(
+            CONFLICT,
+            "COMMON_409_2",
+            "같은 내용이 방금 등록되었습니다. 잠시 후 다시 시도해 주세요."
+    ),
     SERVER_ERROR(
             INTERNAL_SERVER_ERROR,
             "COMMON_500_1",

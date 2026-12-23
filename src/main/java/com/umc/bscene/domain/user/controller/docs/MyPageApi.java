@@ -44,7 +44,7 @@ public interface MyPageApi {
                                               "status": 200,
                                               "code": "COMMON_200",
                                               "message": "호출에 성공했습니다.",
-                                              "result": {"bandProfiles":[{"bandId":1,"bandMemberProfileId":1,"profileImageUrl":"","bandName":"테스트","genre":"인디","region":"서울","isActive":true},{"bandId":2,"bandMemberProfileId":2,"profileImageUrl":null,"bandName":"실리카겔","genre":"하드록","region":"부산","isActive":false},{"bandId":3,"bandMemberProfileId":3,"profileImageUrl":null,"bandName":"유다빈밴드","genre":"인디","region":"서울","isActive":false}],"fanProfile":{"fanProfileId":1,"profileImageUrl":null,"nickname":"홍길동","email":"test@bscene.com","isActive":true}},
+                                              "result": {"bandProfiles":[{"bandId":1,"bandMemberProfileId":1,"profileImageUrl":"","bandName":"테스트","genres":["인디"],"regions":["서울"],"isActive":true},{"bandId":2,"bandMemberProfileId":2,"profileImageUrl":null,"bandName":"실리카겔","genres":["하드록"],"regions":["부산"],"isActive":false},{"bandId":3,"bandMemberProfileId":3,"profileImageUrl":null,"bandName":"유다빈밴드","genres":["인디"],"regions":["서울"],"isActive":false}],"fanProfile":{"fanProfileId":1,"profileImageUrl":null,"nickname":"홍길동","email":"test@bscene.com","isActive":true}},
                                               "timeStamp": "2026-11-26 09:15:00"
                                             }
                                             """),
@@ -54,7 +54,7 @@ public interface MyPageApi {
                                               "status": 200,
                                               "code": "COMMON_200",
                                               "message": "호출에 성공했습니다.",
-                                              "result": {"bandProfiles":[{"bandId":1,"bandMemberProfileId":1,"profileImageUrl":"","bandName":"테스트","genre":"인디","region":"서울","isActive":true},{"bandId":2,"bandMemberProfileId":2,"profileImageUrl":null,"bandName":"실리카겔","genre":"하드록","region":"부산","isActive":false},{"bandId":3,"bandMemberProfileId":3,"profileImageUrl":null,"bandName":"유다빈밴드","genre":"인디","region":"서울","isActive":false}],"fanProfile":null},
+                                              "result": {"bandProfiles":[{"bandId":1,"bandMemberProfileId":1,"profileImageUrl":"","bandName":"테스트","genres":["인디"],"regions":["서울"],"isActive":true},{"bandId":2,"bandMemberProfileId":2,"profileImageUrl":null,"bandName":"실리카겔","genres":["하드록"],"regions":["부산"],"isActive":false},{"bandId":3,"bandMemberProfileId":3,"profileImageUrl":null,"bandName":"유다빈밴드","genres":["인디"],"regions":["서울"],"isActive":false}],"fanProfile":null},
                                               "timeStamp": "2026-11-26 09:15:00"
                                             }
                                             """)
@@ -348,7 +348,7 @@ public interface MyPageApi {
                                               "status": 200,
                                               "code": "USER200_6",
                                               "message": "팔로우한 밴드 목록을 조회했습니다.",
-                                              "result": {"totalCount":4,"items":[{"bandId":12,"name":"DAYBREAK","genre":"ALTERNATIVE_ROCK","region":"SEOUL","profileImageUrl":"https://cdn.bscene.com/bands/12/profile.jpg","followerCount":8421},{"bandId":7,"name":"LUCY","genre":"INDIE","region":"SEOUL","profileImageUrl":"https://cdn.bscene.com/bands/7/profile.jpg","followerCount":12000},{"bandId":3,"name":"WAVY","genre":"ALTERNATIVE_ROCK","region":"SEOUL","profileImageUrl":"https://cdn.bscene.com/bands/3/profile.jpg","followerCount":560},{"bandId":21,"name":"새소년","genre":"INDIE","region":"SEOUL","profileImageUrl":"https://cdn.bscene.com/bands/21/profile.jpg","followerCount":24000}],"page":0,"hasNext":false},
+                                              "result": {"totalCount":4,"items":[{"bandId":12,"name":"DAYBREAK","genres":["ALTERNATIVE_ROCK"],"regions":["SEOUL"],"profileImageUrl":"https://cdn.bscene.com/bands/12/profile.jpg","followerCount":8421},{"bandId":7,"name":"LUCY","genres":["INDIE"],"regions":["SEOUL"],"profileImageUrl":"https://cdn.bscene.com/bands/7/profile.jpg","followerCount":12000},{"bandId":3,"name":"WAVY","genres":["ALTERNATIVE_ROCK"],"regions":["SEOUL"],"profileImageUrl":"https://cdn.bscene.com/bands/3/profile.jpg","followerCount":560},{"bandId":21,"name":"새소년","genres":["INDIE"],"regions":["SEOUL"],"profileImageUrl":"https://cdn.bscene.com/bands/21/profile.jpg","followerCount":24000}],"page":0,"hasNext":false},
                                               "timeStamp": "2026-11-26 09:15:00"
                                             }
                                             """),
@@ -358,7 +358,7 @@ public interface MyPageApi {
                                               "status": 200,
                                               "code": "USER200_6",
                                               "message": "팔로우한 밴드 목록을 조회했습니다.",
-                                              "result": {"totalCount":null,"items":[{"bandId":34,"name":"터치드","genre":"ALTERNATIVE_ROCK","region":"GYEONGGI","profileImageUrl":"https://cdn.bscene.com/bands/34/profile.jpg","followerCount":3100}],"page":1,"hasNext":false},
+                                              "result": {"totalCount":null,"items":[{"bandId":34,"name":"터치드","genres":["ALTERNATIVE_ROCK"],"regions":["GYEONGGI"],"profileImageUrl":"https://cdn.bscene.com/bands/34/profile.jpg","followerCount":3100}],"page":1,"hasNext":false},
                                               "timeStamp": "2026-11-26 09:15:00"
                                             }
                                             """),

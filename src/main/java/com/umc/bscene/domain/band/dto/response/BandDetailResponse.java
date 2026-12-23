@@ -3,13 +3,14 @@ package com.umc.bscene.domain.band.dto.response;
 import com.umc.bscene.domain.auth.enums.onboarding.Genre;
 import com.umc.bscene.domain.auth.enums.onboarding.Region;
 import com.umc.bscene.domain.band.entity.Band;
+import java.util.List;
 
 // 팬모드 밴드 상세(프로필 화면) 조회 응답 — 밴드 기본 정보 + 팔로우 버튼/라이브 입장 버튼 상태
 public record BandDetailResponse(
         Long bandId,
         String name,
-        Genre genre,
-        Region region,
+        List<Genre> genres,
+        List<Region> regions,
         String profileImageUrl,
         String description,
         Long followerCount,
@@ -22,8 +23,8 @@ public record BandDetailResponse(
         return new BandDetailResponse(
                 band.getId(),
                 band.getName(),
-                band.getGenre(),
-                band.getRegion(),
+                band.getGenres(),
+                band.getRegions(),
                 band.getProfileImageUrl(),
                 band.getDescription(),
                 followerCount,

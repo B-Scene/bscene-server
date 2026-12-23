@@ -9,7 +9,7 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 
 // 라이브 신고 이력에 (라이브, 신고자, 대상) unique 제약 추가 (#480, #409 중복 신고 방지의 최종 방어선)
-public class V59__add_report_history_unique_constraint extends BaseJavaMigration {
+public class V63__add_report_history_unique_constraint extends BaseJavaMigration {
 
     private static final String CONSTRAINT_NAME = "uk_report_history_live_reporter_target";
 
