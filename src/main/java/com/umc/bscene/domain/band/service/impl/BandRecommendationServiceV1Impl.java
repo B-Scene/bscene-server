@@ -11,6 +11,7 @@ import com.umc.bscene.domain.band.service.BandRecommendationService;
 import com.umc.bscene.domain.performance.enums.PerformanceStatus;
 import com.umc.bscene.domain.performance.repository.PerformanceRepository;
 import com.umc.bscene.domain.post.repository.PostRepository;
+import com.umc.bscene.domain.recommendation.enums.RecommendationSurface;
 import com.umc.bscene.domain.user.entity.User;
 import com.umc.bscene.domain.user.entity.UserGenres;
 import com.umc.bscene.domain.user.entity.UserRegions;
@@ -55,8 +56,10 @@ public class BandRecommendationServiceV1Impl implements BandRecommendationServic
     private final PerformanceRepository performanceRepository;
 
     // 밴드 추천 목록 조회 (장르/지역/활동 내역 기반 스코어링)
+    // v1은 노출 로그를 남기지 않으므로 surface는 쓰지 않고 요청 ID도 발급하지 않는다
     @Override
-    public BandRecommendResponse getRecommendedBands(Long userId, Long cursor, Integer size, boolean withDummy) {
+    public BandRecommendResponse getRecommendedBands(
+            Long userId, Long cursor, Integer size, boolean withDummy, RecommendationSurface surface) {
         int pageSize = (size != null) ? size : DEFAULT_RECOMMEND_PAGE_SIZE;
         long offset = (cursor != null) ? cursor : 0;
 

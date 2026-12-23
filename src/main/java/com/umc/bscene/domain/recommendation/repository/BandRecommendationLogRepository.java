@@ -27,6 +27,20 @@ public interface BandRecommendationLogRepository extends JpaRepository<BandRecom
             @Param("since") LocalDateTime since
     );
 
+    // 추천 경유 클릭 표시 : 해당 응답(requestId)에 실제로 노출된 그 사용자의 그 밴드 행에만 첫 클릭 시각을 찍는다.
+    // userId까지 조건에 넣어 다른 사용자의 requestId나 임의 값은 0건 갱신으로 무시된다.
+    // 벌크 UPDATE라 updatedAt 감사 필드는 갱신되지 않는다 (clickedAt 자체가 갱신 시각)
+    @Modifying
+    @Query("UPDATE BandRecommendationLog l SET l.clickedAt = :clickedAt " +
+            "WHERE l.requestId = :requestId AND l.user.id = :userId AND l.band.id = :bandId " +
+            "AND l.clickedAt IS NULL")
+    int markClicked(
+            @Param("requestId") String requestId,
+            @Param("userId") Long userId,
+            @Param("bandId") Long bandId,
+            @Param("clickedAt") LocalDateTime clickedAt
+    );
+
     // 검수 거절/더미 교체로 밴드 삭제 시 FK 정리 (band 도메인 RecommendationPort 어댑터에서 사용)
     // 호출측 트랜잭션의 영속성 컨텍스트를 비우면 안 되므로 clearAutomatically를 켜지 않는다
     @Modifying

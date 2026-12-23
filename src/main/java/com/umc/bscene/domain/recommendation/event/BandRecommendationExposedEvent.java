@@ -1,5 +1,7 @@
 package com.umc.bscene.domain.recommendation.event;
 
+import com.umc.bscene.domain.recommendation.enums.RecommendationSurface;
+
 import java.util.List;
 
 /**
@@ -7,6 +9,8 @@ import java.util.List;
  */
 public record BandRecommendationExposedEvent(
         Long userId,
+        String requestId,
+        RecommendationSurface surface,
         List<Exposure> exposures
 ) {
     public record Exposure(Long bandId, int position, String algorithmVersion) {

@@ -1,10 +1,13 @@
 package com.umc.bscene.domain.recommendation.entity;
 
 import com.umc.bscene.domain.band.entity.Band;
+import com.umc.bscene.domain.recommendation.enums.RecommendationSurface;
 import com.umc.bscene.domain.user.entity.User;
 import com.umc.bscene.global.entity.BaseEntity;
 import jakarta.persistence.*;
 import lombok.*;
+
+import java.time.LocalDateTime;
 
 @Entity
 @Getter
@@ -34,4 +37,16 @@ public class BandRecommendationLog extends BaseEntity {
 
     @Column(nullable = false, length = 50)
     private String algorithmVersion;
+
+    // 추천 응답(페이지) 단위로 발급되는 요청 ID. 같은 응답에 담긴 노출들이 같은 값을 갖는다.
+    // 컬럼 추가 이전 로그는 NULL
+    @Column(length = 36)
+    private String requestId;
+
+    // 노출 화면 (추천 목록 / 팬홈). 컬럼 추가 이전 로그는 NULL
+    @Enumerated(EnumType.STRING)
+    private RecommendationSurface surface;
+
+    // 이 노출을 보고 밴드를 처음 누른 시각 (추천 경유 클릭이 없으면 NULL)
+    private LocalDateTime clickedAt;
 }

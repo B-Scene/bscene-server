@@ -13,6 +13,7 @@ import com.umc.bscene.domain.follow.repository.FollowRepository;
 import com.umc.bscene.domain.performance.repository.PerformanceRepository;
 import com.umc.bscene.domain.post.repository.PostRepository;
 import com.umc.bscene.domain.recommendation.entity.BandSimilarity;
+import com.umc.bscene.domain.recommendation.enums.RecommendationSurface;
 import com.umc.bscene.domain.recommendation.event.BandRecommendationExposedEvent;
 import com.umc.bscene.domain.recommendation.repository.BandInteractionRepository;
 import com.umc.bscene.domain.recommendation.repository.BandRecommendationLogRepository;
@@ -36,11 +37,14 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import java.util.HashSet;
@@ -236,5 +240,56 @@ class BandRecommendationServiceV2ImplTest {
         assertEquals(100L, response.bands().get(0).bandId());
         assertEquals("요즘 인기있는 밴드", response.bands().get(0).reason());
         assertFalse(response.hasNext());
+        assertTrue(response.fallback());
+    }
+
+    @Test
+    void 취향_후보로_채운_응답은_fallback이_false이다() {
+        preferGenre(Genre.HARD_ROCK);
+        when(bandRepository.findByGenreIn(anyCollection())).thenReturn(List.of(band(10L, Genre.HARD_ROCK, Region.BUSAN)));
+        stubEmptyActivityAndPopularity(List.of(10L));
+
+        BandRecommendResponse response = service.getRecommendedBands(USER_ID, null, null);
+
+        assertFalse(response.fallback());
+    }
+
+    @Test
+    void 추천_요청_ID는_응답과_노출_이벤트에_같은_값으로_담기고_페이지마다_새로_발급된다() {
+        preferGenre(Genre.HARD_ROCK);
+        Band b1 = band(1L, Genre.HARD_ROCK, Region.BUSAN);
+        Band b2 = band(2L, Genre.HARD_ROCK, Region.BUSAN);
+        Band b3 = band(3L, Genre.HARD_ROCK, Region.BUSAN);
+        when(bandRepository.findByGenreIn(anyCollection())).thenReturn(List.of(b1, b2, b3));
+        stubEmptyActivityAndPopularity(List.of(1L, 2L, 3L));
+
+        BandRecommendResponse firstPage = service.getRecommendedBands(USER_ID, null, 2);
+        BandRecommendResponse secondPage = service.getRecommendedBands(USER_ID, firstPage.nextCursor(), 2);
+
+        ArgumentCaptor<BandRecommendationExposedEvent> captor =
+                ArgumentCaptor.forClass(BandRecommendationExposedEvent.class);
+        verify(eventPublisher, times(2)).publishEvent(captor.capture());
+        List<BandRecommendationExposedEvent> events = captor.getAllValues();
+
+        assertNotNull(firstPage.recommendationRequestId());
+        assertEquals(firstPage.recommendationRequestId(), events.get(0).requestId());
+        assertEquals(secondPage.recommendationRequestId(), events.get(1).requestId());
+        assertNotEquals(firstPage.recommendationRequestId(), secondPage.recommendationRequestId());
+        // 화면 지정 없는 호출은 추천 목록 노출로 기록
+        assertEquals(RecommendationSurface.RECOMMEND_LIST, events.get(0).surface());
+    }
+
+    @Test
+    void 팬홈_호출은_노출_이벤트에_팬홈으로_기록된다() {
+        preferGenre(Genre.HARD_ROCK);
+        when(bandRepository.findByGenreIn(anyCollection())).thenReturn(List.of(band(10L, Genre.HARD_ROCK, Region.BUSAN)));
+        stubEmptyActivityAndPopularity(List.of(10L));
+
+        service.getRecommendedBands(USER_ID, null, 5, true, RecommendationSurface.FAN_HOME);
+
+        ArgumentCaptor<BandRecommendationExposedEvent> captor =
+                ArgumentCaptor.forClass(BandRecommendationExposedEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        assertEquals(RecommendationSurface.FAN_HOME, captor.getValue().surface());
     }
 }
