@@ -32,6 +32,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
+import java.util.HashSet;
+import java.util.Set;
 
 @ExtendWith(MockitoExtension.class)
 class BandRecommendationServiceV1ImplTest {
@@ -68,7 +70,7 @@ class BandRecommendationServiceV1ImplTest {
     }
 
     private Band band(Long id, Genre genre, Region region) {
-        return Band.builder().id(id).name("밴드" + id).genre(genre).region(region).build();
+        return Band.builder().id(id).name("밴드" + id).genres(new HashSet<>(Set.of(genre))).regions(new HashSet<>(Set.of(region))).build();
     }
 
     private void preferredGenre(Genre genre) {

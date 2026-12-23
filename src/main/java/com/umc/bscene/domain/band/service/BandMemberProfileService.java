@@ -29,6 +29,12 @@ public class BandMemberProfileService {
     // 멤버 프로필 생성 (첫 프로필이면 자동으로 활성화)
     @Transactional
     public BandMemberProfileResponse createProfile(Long userId, BandMemberProfileCreateRequest request) {
+        return BandMemberProfileResponse.from(createProfileEntity(userId, request));
+    }
+
+    // 밴드 생성 시 오너 프로필을 같은 트랜잭션에서 만들 때도 재사용
+    @Transactional
+    public BandMemberProfile createProfileEntity(Long userId, BandMemberProfileCreateRequest request) {
         boolean isFirstProfile = !bandMemberProfileRepository.existsByUser_IdAndActiveTrue(userId);
 
         BandMemberProfile profile = BandMemberProfile.builder()
@@ -38,7 +44,7 @@ public class BandMemberProfileService {
                 .active(isFirstProfile)
                 .build();
 
-        return BandMemberProfileResponse.from(bandMemberProfileRepository.save(profile));
+        return bandMemberProfileRepository.save(profile);
     }
 
     // 내 멤버 프로필 목록 조회

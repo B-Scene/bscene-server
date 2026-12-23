@@ -9,7 +9,7 @@ import lombok.*;
 import java.time.LocalDateTime;
 
 /**
- * 게시물·댓글 신고 이력. 테이블은 V60이 만든다.
+ * 게시물·댓글 신고 이력. 테이블은 V64이 만든다.
  * 대상·신고자는 FK 없이 ID만 보관해, 게시물·댓글이 지워지거나 회원이 탈퇴해도 신고 이력이 남는다.
  */
 @Entity

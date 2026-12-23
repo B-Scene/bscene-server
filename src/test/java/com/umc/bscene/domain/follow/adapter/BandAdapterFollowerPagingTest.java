@@ -34,6 +34,8 @@ import java.time.LocalDate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * 밴드모드 팔로워 커서 페이징의 리포지토리 쿼리와 어댑터 페이징 로직 검증.
@@ -84,8 +86,8 @@ class BandAdapterFollowerPagingTest {
         return bandRepository.save(Band.builder()
                 .owner(owner)
                 .name("밴드" + sequence)
-                .genre(Genre.INDIE)
-                .region(Region.SEOUL)
+                .genres(new HashSet<>(Set.of(Genre.INDIE)))
+                .regions(new HashSet<>(Set.of(Region.SEOUL)))
                 .build());
     }
 

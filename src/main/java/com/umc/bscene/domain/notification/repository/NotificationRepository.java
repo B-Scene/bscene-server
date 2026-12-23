@@ -106,6 +106,11 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     // 읽은 후 보관 기간이 지난 알림을 삭제
     long deleteByIsReadTrueAndReadAtBefore(LocalDateTime threshold);
 
+    // 삭제된 대상(게시물 등)을 가리키는 알림 정리: 영속성 컨텍스트를 비우지 않는 벌크 연산
+    @Modifying
+    @Query("DELETE FROM Notification n WHERE n.type = :type AND n.referenceId = :referenceId")
+    void deleteAllByTypeAndReferenceId(@Param("type") NotificationType type, @Param("referenceId") Long referenceId);
+
     // 회원 탈퇴 정리: 영속성 컨텍스트를 비우지 않는 벌크 연산 (탈퇴 트랜잭션의 다른 변경을 보존)
     @Modifying
     @Query("DELETE FROM Notification n WHERE n.user.id = :userId")

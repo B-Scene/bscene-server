@@ -30,6 +30,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import java.util.HashSet;
+import java.util.Set;
 
 // 밴드 팔로우/팔로우 취소 단위테스트.
 @ExtendWith(MockitoExtension.class)
@@ -57,7 +59,7 @@ class FollowServiceTest {
     }
 
     private Band band() {
-        return Band.builder().id(BAND_ID).name("밴드").genre(Genre.HARD_ROCK).region(Region.SEOUL).build();
+        return Band.builder().id(BAND_ID).name("밴드").genres(new HashSet<>(Set.of(Genre.HARD_ROCK))).regions(new HashSet<>(Set.of(Region.SEOUL))).build();
     }
 
     // ---------- follow ----------

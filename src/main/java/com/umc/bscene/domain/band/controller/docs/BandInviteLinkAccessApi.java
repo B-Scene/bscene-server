@@ -30,7 +30,7 @@ public interface BandInviteLinkAccessApi {
                                               "status": 200,
                                               "code": "BAND200_13",
                                               "message": "밴드 초대 링크 정보를 조회했습니다.",
-                                              "result": {"bandId":1,"bandName":"OoF","bandProfileImageUrl":"https://bucket.s3.ap-northeast-2.amazonaws.com/band/apple.png","genre":"ETC","region":"SEOUL","memberType":"SESSION","expiresAt":"2026-07-31T01:47:04.350279"},
+                                              "result": {"bandId":1,"bandName":"OoF","bandProfileImageUrl":"https://bucket.s3.ap-northeast-2.amazonaws.com/band/apple.png","genres":["ETC"],"regions":["SEOUL"],"memberType":"SESSION","expiresAt":"2026-07-31T01:47:04.350279"},
                                               "timeStamp": "2026-11-26 09:15:00"
                                             }
                                             """)

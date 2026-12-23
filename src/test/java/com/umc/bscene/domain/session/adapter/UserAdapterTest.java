@@ -47,6 +47,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * session 도메인이 user 도메인에 제공하는 포트 어댑터(SessionPort 구현) 단위 테스트.
@@ -80,8 +82,8 @@ class UserAdapterTest {
                 .id(id)
                 .owner(StreamFixtures.bandUser(999L))
                 .name("밴드" + id)
-                .genre(Genre.INDIE)
-                .region(Region.SEOUL)
+                .genres(new HashSet<>(Set.of(Genre.INDIE)))
+                .regions(new HashSet<>(Set.of(Region.SEOUL)))
                 .build();
     }
 
