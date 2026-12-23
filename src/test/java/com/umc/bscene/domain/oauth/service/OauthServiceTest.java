@@ -25,6 +25,8 @@ import com.umc.bscene.global.security.dto.response.OAuthResponse;
 import com.umc.bscene.global.security.entity.AuthMember;
 import com.umc.bscene.global.security.entity.OAuthMember;
 import com.umc.bscene.global.security.util.JwtUtil;
+import com.umc.bscene.global.util.SuccessEventLog;
+import com.umc.bscene.support.LogCapture;
 import com.umc.bscene.support.StreamFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -432,6 +434,45 @@ class OauthServiceTest {
         if (provider == SocialProvider.APPLE) {
             verify(appleCredentialService).validateSignup("signup-token");
             verify(appleCredentialService).attachSignup("signup-token", savedUser);
+        }
+    }
+
+    // ---------- signup 성공 이벤트 ----------
+
+    @ParameterizedTest
+    @EnumSource(value = SocialProvider.class, names = {"KAKAO", "APPLE"})
+    void signup_성공하면_가입_완료_이벤트를_남긴다(SocialProvider provider) {
+        mockValidSignupToken(provider);
+        if (provider == SocialProvider.APPLE) {
+            when(appleCredentials.getObject()).thenReturn(appleCredentialService);
+        }
+        when(oauthAccountRepository.findByProviderAndProviderUid(provider, "uid-1"))
+                .thenReturn(Optional.empty());
+        when(userRepository.saveAndFlush(any(User.class))).thenReturn(StreamFixtures.user(USER_ID, null));
+        mockTokenIssue();
+
+        try (LogCapture logs = LogCapture.of(SuccessEventLog.class)) {
+            service.signup(signupRequest("3", "000101"));
+
+            // 식별자와 제공자만 남긴다 (이름·이메일은 남기지 않는다)
+            assertEquals(List.of("[EVENT] name=signup_completed userId=" + USER_ID + " provider=" + provider.name()),
+                    logs.messages());
+        }
+    }
+
+    @Test
+    void signup_중복_가입으로_실패하면_가입_완료_이벤트를_남기지_않는다() {
+        mockValidSignupToken();
+        when(oauthAccountRepository.findByProviderAndProviderUid(SocialProvider.KAKAO, "uid-1"))
+                .thenReturn(Optional.empty());
+        when(userRepository.saveAndFlush(any(User.class))).thenReturn(StreamFixtures.user(USER_ID, null));
+        when(oauthAccountRepository.saveAndFlush(any(OauthAccount.class)))
+                .thenThrow(new DataIntegrityViolationException("Duplicate entry"));
+
+        try (LogCapture logs = LogCapture.of(SuccessEventLog.class)) {
+            assertThrows(OauthException.class, () -> service.signup(signupRequest("3", "000101")));
+
+            assertTrue(logs.messages().isEmpty());
         }
     }
 

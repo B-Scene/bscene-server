@@ -33,8 +33,8 @@ public record ExploreSearchResponse(
     public record BandItem(
             Long bandId,
             String name,
-            String genre,
-            String region,
+            List<String> genres,
+            List<String> regions,
             String description,
             String profileImageUrl,
             boolean isFollowing                     // 사용자별 데이터 — ES가 아닌 MySQL에서 조회 후 조립
@@ -43,8 +43,8 @@ public record ExploreSearchResponse(
             return new BandItem(
                     document.getId(),
                     document.getName(),
-                    document.getGenre(),
-                    document.getRegion(),
+                    document.getGenres(),
+                    document.getRegions(),
                     document.getDescription(),
                     document.getProfileImageUrl(),
                     followingBandIds.contains(document.getId())

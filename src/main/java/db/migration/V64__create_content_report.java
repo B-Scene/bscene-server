@@ -15,7 +15,7 @@ import java.util.Locale;
  * 라이브 신고 이력(report_history)의 report_type ENUM 컬럼도 함께 확장한다.
  * 확장하지 않으면 라이브 신고에서 PRIVACY 저장이 MySQL에서 실패한다.
  */
-public class V60__create_content_report extends BaseJavaMigration {
+public class V64__create_content_report extends BaseJavaMigration {
 
     // 기존 값 뒤에 PRIVACY를 붙인다. 맨 끝에 추가해야 MySQL이 테이블 재작성(COPY) 없이 INSTANT로 처리한다.
     // STRING 매핑이라 ENUM 안의 순서는 동작에 영향이 없다 (ReportType 선언 순서와 달라도 된다)

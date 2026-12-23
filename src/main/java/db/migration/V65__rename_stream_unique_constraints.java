@@ -34,7 +34,7 @@ import java.util.TreeMap;
  * 대상마다 이름 변경·중복 삭제·건너뜀 결과를 로그로 남긴다.
  */
 @Slf4j
-public class V61__rename_stream_unique_constraints extends BaseJavaMigration {
+public class V65__rename_stream_unique_constraints extends BaseJavaMigration {
 
     // 테이블·컬럼 후보는 물리 이름(snake_case)과 혹시 남아 있을 수 있는 camelCase 이름을 함께 둔다 (V13 방식)
     static final List<Target> TARGETS = List.of(
@@ -69,20 +69,20 @@ public class V61__rename_stream_unique_constraints extends BaseJavaMigration {
                 .contains("mysql");
 
         if (!mysql) {
-            log.info("V61: MySQL이 아니라 건너뜀");
+            log.info("V65: MySQL이 아니라 건너뜀");
             return;
         }
 
         for (Target target : TARGETS) {
             String table = findTable(connection, target.tableCandidates());
             if (table == null) {
-                log.info("V61 {}: 테이블 없음, 건너뜀", target.constraintName());
+                log.info("V65 {}: 테이블 없음, 건너뜀", target.constraintName());
                 continue;
             }
 
             List<String> columns = findColumns(connection, table, target.columnCandidates());
             if (columns == null) {
-                log.info("V61 {}: {} 테이블에 대상 컬럼 없음, 건너뜀", target.constraintName(), table);
+                log.info("V65 {}: {} 테이블에 대상 컬럼 없음, 건너뜀", target.constraintName(), table);
                 continue;
             }
 
@@ -140,12 +140,12 @@ public class V61__rename_stream_unique_constraints extends BaseJavaMigration {
     ) throws Exception {
         // 같은 컬럼 조합의 unique 인덱스가 없으면 운영에서 유니크가 보장되지 않는 상태라 확인이 필요하다
         if (!plan.alreadyNamed() && plan.renameFrom() == null) {
-            log.warn("V61 {}.{}: 같은 컬럼 조합의 unique 인덱스가 없어 건너뜀 (유니크 미보장, 확인 필요)", table, constraintName);
+            log.warn("V65 {}.{}: 같은 컬럼 조합의 unique 인덱스가 없어 건너뜀 (유니크 미보장, 확인 필요)", table, constraintName);
             return;
         }
 
         if (plan.alreadyNamed() && plan.drops().isEmpty()) {
-            log.info("V61 {}.{}: 이미 새 이름, 건너뜀", table, constraintName);
+            log.info("V65 {}.{}: 이미 새 이름, 건너뜀", table, constraintName);
             return;
         }
 
@@ -155,14 +155,14 @@ public class V61__rename_stream_unique_constraints extends BaseJavaMigration {
                 statement.execute("ALTER TABLE " + quote(table)
                         + " RENAME INDEX " + quote(plan.renameFrom())
                         + " TO " + quote(constraintName));
-                log.info("V61 {}.{}: {} 에서 이름 변경", table, constraintName, plan.renameFrom());
+                log.info("V65 {}.{}: {} 에서 이름 변경", table, constraintName, plan.renameFrom());
             }
 
             // 같은 컬럼 조합의 unique 인덱스가 하나는 남아 있으므로 외래 키용 인덱스가 사라지지 않는다
             for (String duplicate : plan.drops()) {
                 statement.execute("ALTER TABLE " + quote(table)
                         + " DROP INDEX " + quote(duplicate));
-                log.info("V61 {}.{}: 중복 unique 인덱스 {} 삭제", table, constraintName, duplicate);
+                log.info("V65 {}.{}: 중복 unique 인덱스 {} 삭제", table, constraintName, duplicate);
             }
         }
     }

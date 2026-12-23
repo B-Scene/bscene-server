@@ -4,7 +4,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 신고 사유. 라이브 채팅 신고(ReportHistory)와 게시물·댓글 신고(ContentReport)가 함께 쓴다.
- * 두 테이블의 report_type은 MySQL ENUM 컬럼이므로, 값을 추가하면 마이그레이션으로 두 컬럼을 함께 확장해야 한다 (V60 참고).
+ * 두 테이블의 report_type은 MySQL ENUM 컬럼이므로, 값을 추가하면 마이그레이션으로 두 컬럼을 함께 확장해야 한다 (V64 참고).
  */
 @RequiredArgsConstructor
 public enum ReportType {

@@ -59,6 +59,11 @@ public enum GeneralErrorCode implements BaseResponseCode{
             "COMMON_409_1",
             "요청이 기존 데이터와 충돌하여 처리할 수 없습니다."
     ),
+    DUPLICATE_REQUEST(
+            CONFLICT,
+            "COMMON_409_2",
+            "같은 내용이 방금 등록되었습니다. 잠시 후 다시 시도해 주세요."
+    ),
     SERVER_ERROR(
             INTERNAL_SERVER_ERROR,
             "COMMON_500_1",

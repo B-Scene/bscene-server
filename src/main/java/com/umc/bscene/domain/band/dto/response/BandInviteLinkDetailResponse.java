@@ -7,13 +7,14 @@ import com.umc.bscene.domain.band.entity.BandInviteLink;
 import com.umc.bscene.domain.band.enums.BandMemberType;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 public record BandInviteLinkDetailResponse(
         Long bandId,
         String bandName,
         String bandProfileImageUrl,
-        Genre genre,
-        Region region,
+        List<Genre> genres,
+        List<Region> regions,
         BandMemberType memberType,
         LocalDateTime expiresAt
 ) {
@@ -27,8 +28,8 @@ public record BandInviteLinkDetailResponse(
                 band.getId(),
                 band.getName(),
                 band.getProfileImageUrl(),
-                band.getGenre(),
-                band.getRegion(),
+                band.getGenres(),
+                band.getRegions(),
                 inviteLink.getMemberType(),
                 inviteLink.getExpiresAt()
         );

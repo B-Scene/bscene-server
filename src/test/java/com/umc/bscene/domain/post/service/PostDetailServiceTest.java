@@ -23,6 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
+import java.util.HashSet;
+import java.util.Set;
 
 // 팬모드 게시물 상세페이지 조회 단위테스트.
 @ExtendWith(MockitoExtension.class)
@@ -47,7 +49,7 @@ class PostDetailServiceTest {
     }
 
     private Post post() {
-        Band band = Band.builder().id(BAND_ID).name("밴드").genre(Genre.HARD_ROCK).region(Region.SEOUL).build();
+        Band band = Band.builder().id(BAND_ID).name("밴드").genres(new HashSet<>(Set.of(Genre.HARD_ROCK))).regions(new HashSet<>(Set.of(Region.SEOUL))).build();
         return Post.builder().id(POST_ID).band(band).type(PostType.TEXT).title("제목").description("설명").build();
     }
 
