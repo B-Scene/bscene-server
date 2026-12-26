@@ -9,6 +9,7 @@ services:
   spring:
     image: ${BACKEND_IMAGE}
     container_name: spring
+    user: "10001:10001"  # mediamtx와 같은 유저여야 녹화 파일을 업로드 후 삭제할 수 있음
     logging: *default-logging
     restart: always
     env_file: ./.env
@@ -128,12 +129,28 @@ services:
       && (while :; do sleep 6h & wait $${!}; nginx -s reload; done&)
       && exec nginx -g 'daemon off;'"
 
+  # recordings 볼륨 소유자를 spring·mediamtx 공용 유저(10001)로 맞추고 종료하는 1회성 컨테이너
+  # 볼륨은 root 소유로 만들어지므로, 맞추지 않으면 mediamtx가 녹화 파일을 만들지 못한다 (기존 root 소유 녹화본도 함께 변경)
+  recordings-init:
+    image: bluenviron/mediamtx:1.19.2-ffmpeg
+    container_name: recordings-init
+    logging: *default-logging
+    user: root
+    entrypoint: ["chown", "-R", "10001:10001", "/recordings"]
+    network_mode: none
+    volumes:
+      - recordings:/recordings
+
   mediamtx:
     # -ffmpeg는 alpine 기반 변형(쉘·ffmpeg 포함). 현재 mediamtx.yml은 runOn* 훅을 쓰지 않아 기능상 필수는 아님
     # (녹화 업로드는 방송자 저장 요청 시 spring이 수행). 기본(scratch) 이미지로 바꾸려면 TZ가 녹화 파일명 시각에 적용되는지 먼저 확인
     image: bluenviron/mediamtx:1.19.2-ffmpeg
     container_name: mediamtx
+    user: "10001:10001"  # spring과 같은 유저 (값을 바꾸면 spring·recordings-init도 함께 변경)
     restart: always
+    depends_on:
+      recordings-init:
+        condition: service_completed_successfully
     environment:
       - MTX_WEBRTCADDITIONALHOSTS=${SERVER_HOST}
       - TZ=Asia/Seoul

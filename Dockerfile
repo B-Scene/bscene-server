@@ -14,6 +14,9 @@ FROM eclipse-temurin:21-jre-alpine
 # curl : compose healthcheck·재색인 스크립트가 컨테이너 안에서 사용 (alpine 베이스 이미지에는 없음)
 RUN apk add --no-cache ffmpeg curl
 
+# mediamtx와 함께 쓰는 녹화 볼륨용 유저 — 실제 적용은 compose의 user(10001:10001)에서 두 컨테이너에 같이 지정
+RUN addgroup -S -g 10001 app && adduser -S -H -u 10001 -G app app
+
 WORKDIR /app
 
 # 자주 바뀌지 않는 것부터 복사 — 코드만 바뀌면 마지막 application 레이어만 새로 만들어짐
@@ -26,5 +29,4 @@ ENV TZ=Asia/Seoul
 
 EXPOSE 8080
 
-# root로 실행 : mediamtx(root)가 만든 /recordings 하위 파일을 업로드 후 삭제해야 함
 ENTRYPOINT ["java", "-jar", "app.jar", "--spring.config.additional-location=optional:file:/app/config/"]
