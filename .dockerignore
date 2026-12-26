@@ -1,0 +1,5 @@
+# 이미지 빌드에 필요한 것은 실행 jar뿐이라 전부 제외하고 jar만 허용
+# (.env·인증서·.git 등이 이미지에 섞이는 것을 막음)
+*
+!build/libs/*.jar
+build/libs/*-plain.jar
