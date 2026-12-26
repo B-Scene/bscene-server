@@ -82,6 +82,9 @@ jobs:
           context: .
 
           push: true
+          # 러너에는 빌드 캐시가 남지 않아, 직전에 올린 이미지를 캐시로 사용 (바뀌지 않은 레이어는 다시 만들지 않음)
+          cache-from: type=registry,ref=${{ env.IMAGE }}:latest
+          cache-to: type=inline
           tags: |
             ${{ env.IMAGE }}:latest
 
@@ -117,7 +120,12 @@ jobs:
           context: .
           platforms: linux/arm64
           push: true
-          tags: ghcr.io/b-scene/bscene-server:dev-${{ github.sha }}
+          # 직전에 올린 이미지를 캐시로 사용. 배포 태그는 커밋마다 달라 캐시용 고정 태그(dev-cache)를 함께 올림
+          cache-from: type=registry,ref=ghcr.io/b-scene/bscene-server:dev-cache
+          cache-to: type=inline
+          tags: |
+            ghcr.io/b-scene/bscene-server:dev-${{ github.sha }}
+            ghcr.io/b-scene/bscene-server:dev-cache
 
   deploy-oci-dev:
     name: Deploy to OCI dev
