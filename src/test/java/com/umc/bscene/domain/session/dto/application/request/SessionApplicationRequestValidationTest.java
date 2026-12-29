@@ -9,6 +9,27 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class SessionApplicationRequestValidationTest {
 
+    @Test
+    void createAndUpdateAllowThreeCareersAndLinksButRejectFour() {
+        var mapper = new tools.jackson.databind.ObjectMapper();
+        for (Class<?> type : java.util.List.of(MySessionApplicationCreateRequest.class, MySessionApplicationUpdateRequest.class)) {
+            for (int count : new int[]{3, 4}) {
+                String careers = String.join(",", java.util.Collections.nCopies(count, "{\"name\":\"band\",\"period\":\"2026\"}"));
+                String links = String.join(",", java.util.Collections.nCopies(count, "{\"url\":\"https://example.com/video\"}"));
+                String json = """
+                        {"title":"title","purpose":"purpose","oneLineIntro":"intro","intro":"intro",
+                        "part":"DRUM","skillLevel":"BEGINNER","genre":"INDIE","region":"SEOUL",
+                        "availableActivities":["REGULAR_REHEARSAL"],"careers":[%s],"portfolioLinks":[%s]}
+                        """.formatted(careers, links);
+                Object request = mapper.readValue(json, type);
+                var violations = validator.validate(request);
+                if (count == 3) assertThat(violations).isEmpty();
+                else assertThat(violations).extracting(v -> v.getPropertyPath().toString())
+                        .contains("careers", "portfolioLinks");
+            }
+        }
+    }
+
     private final Validator validator =
             Validation.buildDefaultValidatorFactory().getValidator();
 

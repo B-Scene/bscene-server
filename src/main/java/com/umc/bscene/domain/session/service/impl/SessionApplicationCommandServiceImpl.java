@@ -59,10 +59,10 @@ public class SessionApplicationCommandServiceImpl implements SessionApplicationC
             Long userId,
             MySessionApplicationCreateRequest request
     ) {
-        validateDefaultApplicationCreation(userId, request.getPurpose());
-
-        User user = userRepository.findById(userId)
+        // Serialize creations per user so concurrent requests cannot exceed the application limit.
+        User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new BaseException(GeneralErrorCode.UNAUTHORIZED_ERROR));
+        validateDefaultApplicationCreation(userId, request.getPurpose());
 
         SessionApplication sessionApplication = SessionApplication.builder()
                 .userId(userId)
@@ -159,7 +159,11 @@ public class SessionApplicationCommandServiceImpl implements SessionApplicationC
     }
 
     private void validateDefaultApplicationCreation(Long userId, String purpose) {
-        if (sessionApplicationRepository.countByUserIdAndDeletedAtIsNull(userId) == 0
+        long applicationCount = sessionApplicationRepository.countByUserIdAndDeletedAtIsNull(userId);
+        if (applicationCount >= 5) {
+            throw new SessionApplicationException(SessionErrorCode.SESSION_APPLICATION_LIMIT_EXCEEDED);
+        }
+        if (applicationCount == 0
                 && !DEFAULT_PURPOSE.equals(purpose)) {
             throw new SessionApplicationException(
                     SessionErrorCode.FIRST_SESSION_APPLICATION_MUST_BE_DEFAULT

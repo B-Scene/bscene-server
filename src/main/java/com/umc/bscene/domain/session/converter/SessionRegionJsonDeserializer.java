@@ -20,6 +20,7 @@ public class SessionRegionJsonDeserializer extends ValueDeserializer<Region> {
         if (value == null || value.isBlank()) return null;
         String normalized = value.trim();
         return Arrays.stream(Region.values())
+                .filter(region -> region != Region.UNKNOWN)
                 .filter(region -> region.getName().equals(normalized)
                         || region.name().equals(normalized))
                 .findFirst()

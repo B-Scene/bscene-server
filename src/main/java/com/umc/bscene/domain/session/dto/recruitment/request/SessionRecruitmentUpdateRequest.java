@@ -38,20 +38,25 @@ public class SessionRecruitmentUpdateRequest {
 
     @NotNull(message = "활동 지역은 필수입니다.")
     @SessionRegionFormat
+    @io.swagger.v3.oas.annotations.media.Schema(implementation = String.class,
+            description = "활동 지역. 지역 미상(UNKNOWN)은 선택할 수 없습니다.",
+            allowableValues = {"SEOUL", "GYEONGGI", "INCHEON", "BUSAN", "DAEGU", "GWANGJU", "DAEJEON",
+                    "ULSAN", "SEJONG", "CHUNGBUK", "CHUNGNAM", "JEONBUK", "JEONNAM", "GYEONGBUK",
+                    "GYEONGNAM", "GANGWON", "JEJU"})
     private Region region;
 
-    @NotNull(message = "연습 일정은 필수입니다.")
+    @NotBlank(message = "연습 일정은 필수입니다.")
     @Size(max = 50, message = "연습 일정은 50자 이하여야 합니다.")
     private String practiceSchedule;
 
-    @NotNull(message = "연습 장소는 필수입니다.")
+    @NotBlank(message = "연습 장소는 필수입니다.")
     @Size(max = 50, message = "연습 장소는 50자 이하여야 합니다.")
     private String practicePlace;
 
     @NotNull(message = "모집 마감일은 필수입니다.")
     private LocalDateTime deadlineAt;
 
-    @NotNull(message = "지원 자격은 필수입니다.")
+    @NotBlank(message = "지원 자격은 필수입니다.")
     @Size(max = 500, message = "지원 자격은 500자 이하여야 합니다.")
     private String qualification;
 }

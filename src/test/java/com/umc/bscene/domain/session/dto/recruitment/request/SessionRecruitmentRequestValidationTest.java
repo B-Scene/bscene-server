@@ -9,6 +9,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class SessionRecruitmentRequestValidationTest {
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"practiceSchedule,50", "practicePlace,50", "qualification,500"})
+    void requiredTextHasMatchingCreateAndUpdateBoundaries(String field, int max) {
+        for (Class<?> type : java.util.List.of(SessionRecruitmentCreateRequest.class, SessionRecruitmentUpdateRequest.class)) {
+            for (String invalid : new String[]{null, "", " \t\n", "a".repeat(max + 1)}) {
+                assertThat(validator.validateValue(type, field, invalid)).isNotEmpty();
+            }
+            assertThat(validator.validateValue(type, field, "a")).isEmpty();
+            assertThat(validator.validateValue(type, field, "a".repeat(max))).isEmpty();
+        }
+    }
+
     private final Validator validator =
             Validation.buildDefaultValidatorFactory().getValidator();
 

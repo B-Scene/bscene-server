@@ -13,6 +13,8 @@ import static com.umc.bscene.global.constant.StaticValue.NOT_FOUND;
 @RequiredArgsConstructor
 public enum SessionErrorCode implements BaseResponseCode {
 
+    SESSION_APPLICATION_LIMIT_EXCEEDED("SESSION409_7", CONFLICT, "지원서는 기본 지원서를 포함해 최대 5개까지 저장할 수 있습니다."),
+
     INVALID_SESSION_APPLICATION_REQUEST("SESSION400_2", BAD_REQUEST, "지원서 필수 입력값을 확인해주세요."),
     SESSION_APPLICATION_VISIBILITY_NOT_ALLOWED("SESSION400_3", BAD_REQUEST, "기본 지원서만 공개 여부를 변경할 수 있습니다."),
     INVALID_SESSION_RECRUITMENT_REQUEST("SESSION400_4", BAD_REQUEST, "세션 모집 공고 필수 입력값을 확인해주세요."),

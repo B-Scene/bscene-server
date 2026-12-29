@@ -46,6 +46,11 @@ public class MySessionApplicationUpdateRequest {
 
     @NotNull(message = "활동 지역은 필수입니다.")
     @SessionRegionFormat
+    @io.swagger.v3.oas.annotations.media.Schema(implementation = String.class,
+            description = "활동 지역. 지역 미상(UNKNOWN)은 선택할 수 없습니다.",
+            allowableValues = {"SEOUL", "GYEONGGI", "INCHEON", "BUSAN", "DAEGU", "GWANGJU", "DAEJEON",
+                    "ULSAN", "SEJONG", "CHUNGBUK", "CHUNGNAM", "JEONBUK", "JEONNAM", "GYEONGBUK",
+                    "GYEONGNAM", "GANGWON", "JEJU"})
     private Region region;
 
     @NotBlank(message = "세션 소개글은 필수입니다.")
@@ -56,9 +61,11 @@ public class MySessionApplicationUpdateRequest {
     private List<@NotNull AvailableActivity> availableActivities;
 
     @Valid
+    @Size(max = 3, message = "경력은 최대 3개까지 등록할 수 있습니다.")
     private List<CareerRequest> careers;
 
     @Valid
+    @Size(max = 3, message = "포트폴리오 링크는 최대 3개까지 등록할 수 있습니다.")
     private List<PortfolioLinkRequest> portfolioLinks;
 
     @Getter
