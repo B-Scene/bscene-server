@@ -38,6 +38,11 @@ public class SessionRecruitmentUpdateRequest {
 
     @NotNull(message = "활동 지역은 필수입니다.")
     @SessionRegionFormat
+    @io.swagger.v3.oas.annotations.media.Schema(implementation = String.class,
+            description = "활동 지역. 지역 미상(UNKNOWN)은 선택할 수 없습니다.",
+            allowableValues = {"SEOUL", "GYEONGGI", "INCHEON", "BUSAN", "DAEGU", "GWANGJU", "DAEJEON",
+                    "ULSAN", "SEJONG", "CHUNGBUK", "CHUNGNAM", "JEONBUK", "JEONNAM", "GYEONGBUK",
+                    "GYEONGNAM", "GANGWON", "JEJU"})
     private Region region;
 
     @NotBlank(message = "연습 일정은 필수입니다.")

@@ -318,7 +318,7 @@ public interface SessionApplicationApi {
     );
 
     @Operation(tags = "세션", summary = "내 지원서 생성",
-            description = "첫 지원서는 기본 용도로 생성해야 하며 기본 지원서는 한 개만 등록할 수 있습니다.",
+            description = "첫 지원서는 기본 용도로 생성해야 하며 기본 지원서는 1개만 등록할 수 있습니다. 지원서는 기본 지원서를 포함해 사용자당 최대 5개 저장할 수 있습니다. 삭제된 지원서는 개수에서 제외합니다. 경력과 포트폴리오 링크는 각각 최대 3개이며 지역 미상(UNKNOWN)은 입력할 수 없습니다.",
             security = @SecurityRequirement(name = "bearerAuth"),
             requestBody = @RequestBody(required = true, content = @Content(mediaType = "application/json",
                     schema = @Schema(implementation = MySessionApplicationCreateRequest.class), examples = {
@@ -431,7 +431,8 @@ public interface SessionApplicationApi {
             @ApiResponse(responseCode = "401", ref = "#/components/responses/AuthenticationRequired"),
             @ApiResponse(responseCode = "409", description = "요청이 현재 상태와 충돌함", content = @Content(
                     mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = {
-                            @ExampleObject(name = "SESSION409_2", ref = "#/components/examples/SESSION409_2")
+                            @ExampleObject(name = "SESSION409_2", ref = "#/components/examples/SESSION409_2"),
+                            @ExampleObject(name = "SESSION409_7", ref = "#/components/examples/SESSION409_7")
                     }))
     })
     SuccessResponse<MySessionApplicationResponse> createSessionApplication(
@@ -440,6 +441,7 @@ public interface SessionApplicationApi {
     );
 
     @Operation(tags = "세션", summary = "내 지원서 수정",
+            description = "지원서를 수정합니다. 경력과 포트폴리오 링크는 각각 최대 3개이며 지역 미상(UNKNOWN)은 입력할 수 없습니다.",
             security = @SecurityRequirement(name = "bearerAuth"),
             requestBody = @RequestBody(required = true, content = @Content(mediaType = "application/json",
                     schema = @Schema(implementation = MySessionApplicationUpdateRequest.class), examples = {
@@ -481,7 +483,7 @@ public interface SessionApplicationApi {
                                     }
                                     """)
                     })), responses = {
-            @ApiResponse(responseCode = "200", description = "내 지원서 저장에 성공했습니다.", content = @Content(
+            @ApiResponse(responseCode = "200", description = "성공", content = @Content(
                     mediaType = "application/json", schema = @Schema(implementation = SessionApiResponseSchemas.MySessionApplicationResponseEnvelope.class), examples = {
                             @ExampleObject(name = "성공", value = """
                                     {

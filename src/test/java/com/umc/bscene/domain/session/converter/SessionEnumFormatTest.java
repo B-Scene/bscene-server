@@ -12,6 +12,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class SessionEnumFormatTest {
 
+    @Test
+    void allSessionWriteRequestsRejectUnknownRegion() {
+        for (Class<?> type : List.of(
+                MySessionApplicationCreateRequest.class,
+                com.umc.bscene.domain.session.dto.application.request.MySessionApplicationUpdateRequest.class,
+                com.umc.bscene.domain.session.dto.recruitment.request.SessionRecruitmentCreateRequest.class,
+                com.umc.bscene.domain.session.dto.recruitment.request.SessionRecruitmentUpdateRequest.class)) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> objectMapper.readValue("{\"region\":\"UNKNOWN\"}", type))
+                    .isInstanceOf(RuntimeException.class);
+        }
+    }
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Test

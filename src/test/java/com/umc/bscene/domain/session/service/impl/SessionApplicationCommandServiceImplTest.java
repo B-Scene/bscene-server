@@ -76,6 +76,31 @@ class SessionApplicationCommandServiceImplTest {
 
     private SessionApplicationCommandServiceImpl service;
 
+    @Test
+    void rejectsSixthApplicationBeforeSavingAndLocksUserBeforeCounting() {
+        when(userRepository.findByIdForUpdate(USER_ID))
+                .thenReturn(Optional.of(User.builder().id(USER_ID).name("user").build()));
+        when(applicationRepository.countByUserIdAndDeletedAtIsNull(USER_ID)).thenReturn(5L);
+        assertThatThrownBy(() -> service.createSessionApplication(USER_ID, createRequest))
+                .extracting("baseResponseCode").isEqualTo(SessionErrorCode.SESSION_APPLICATION_LIMIT_EXCEEDED);
+        var order = org.mockito.Mockito.inOrder(userRepository, applicationRepository);
+        order.verify(userRepository).findByIdForUpdate(USER_ID);
+        order.verify(applicationRepository).countByUserIdAndDeletedAtIsNull(USER_ID);
+        verify(applicationRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void permitsFifthNonDefaultApplication() {
+        when(userRepository.findByIdForUpdate(USER_ID))
+                .thenReturn(Optional.of(User.builder().id(USER_ID).name("user").build()));
+        when(applicationRepository.countByUserIdAndDeletedAtIsNull(USER_ID)).thenReturn(4L);
+        givenCreateRequest("performance");
+        when(applicationRepository.saveAndFlush(any(SessionApplication.class)))
+                .thenAnswer(call -> call.getArgument(0));
+        service.createSessionApplication(USER_ID, createRequest);
+        verify(applicationRepository).saveAndFlush(any(SessionApplication.class));
+    }
+
     @BeforeEach
     void setUp() {
         service = new SessionApplicationCommandServiceImpl(
@@ -163,7 +188,7 @@ class SessionApplicationCommandServiceImplTest {
         when(applicationRepository
                 .existsByUserIdAndPurposeAndDeletedAtIsNull(USER_ID, DEFAULT_PURPOSE))
                 .thenReturn(false);
-        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(USER_ID)).thenReturn(Optional.of(user));
         when(applicationRepository.saveAndFlush(any(SessionApplication.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         when(basicProfileRepository.findByUser_Id(USER_ID)).thenReturn(Optional.of(profile));
@@ -180,6 +205,7 @@ class SessionApplicationCommandServiceImplTest {
     @Test
     @DisplayName("첫 지원서가 기본 용도가 아니면 생성할 수 없다")
     void createFailsWhenFirstApplicationIsNotDefault() {
+        when(userRepository.findByIdForUpdate(USER_ID)).thenReturn(Optional.of(User.builder().id(USER_ID).name("user").build()));
         when(createRequest.getPurpose()).thenReturn("공연 지원");
         when(applicationRepository.countByUserIdAndDeletedAtIsNull(USER_ID)).thenReturn(0L);
 
@@ -194,6 +220,7 @@ class SessionApplicationCommandServiceImplTest {
     @Test
     @DisplayName("기본 지원서는 사용자별로 하나만 생성할 수 있다")
     void createFailsWhenDefaultApplicationAlreadyExists() {
+        when(userRepository.findByIdForUpdate(USER_ID)).thenReturn(Optional.of(User.builder().id(USER_ID).name("user").build()));
         when(createRequest.getPurpose()).thenReturn(DEFAULT_PURPOSE);
         when(applicationRepository.countByUserIdAndDeletedAtIsNull(USER_ID))
                 .thenReturn(1L);
