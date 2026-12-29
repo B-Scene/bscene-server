@@ -104,7 +104,7 @@ public class UserAdapter implements SessionPort {
         // 1. 공고 단위 커서 페이지 (정렬·커서 조건은 쿼리가 결정)
         List<Long> recruitmentIds = (status == RecruitmentStatusFilter.OPEN)
                 ? srRepository.findOpenRecruitmentIdsByBandId(bandId, now, cursorId, limit)
-                : srRepository.findClosedRecruitmentIdsByBandId(bandId, now, cursorId, limit);
+                : srRepository.findClosedRecruitmentIdsByBandId(bandId, now, now.minusDays(7), cursorId, limit);
 
         boolean hasNext = recruitmentIds.size() > size;
         List<Long> pageIds = hasNext ? recruitmentIds.subList(0, size) : recruitmentIds;

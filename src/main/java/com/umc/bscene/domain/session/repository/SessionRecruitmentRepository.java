@@ -148,6 +148,7 @@ public interface SessionRecruitmentRepository extends JpaRepository<SessionRecru
         WHERE sr.band.id = :bandId
           AND sr.deletedAt IS NULL
           AND sr.deadlineAt <= :now
+          AND sr.deadlineAt > :visibleSince
           AND EXISTS (
               SELECT 1
               FROM SessionApplicationSubmission sas
@@ -171,6 +172,7 @@ public interface SessionRecruitmentRepository extends JpaRepository<SessionRecru
     List<Long> findClosedRecruitmentIdsByBandId(
             @Param("bandId") Long bandId,
             @Param("now") LocalDateTime now,
+            @Param("visibleSince") LocalDateTime visibleSince,
             @Param("cursorId") Long cursorId,
             Pageable pageable
     );

@@ -195,6 +195,21 @@ class UserAdapterTest {
     class DecideApplicationSubmission {
 
         @Test
+        void acceptsExistingSubmissionAfterRecruitmentDeadline() {
+            var closedRecruitment = recruitment(31L, band(BAND_ID), "closed recruitment");
+            ReflectionTestUtils.setField(closedRecruitment, "deadlineAt", LocalDateTime.now().minusDays(1));
+            var target = submission(SAS_ID, closedRecruitment,
+                    application(APPLICANT_ID, "applicant"), ApplicationStatus.PENDING);
+            when(sasRepository.findWithApplicationById(SAS_ID)).thenReturn(Optional.of(target));
+            when(sasRepository.transitionStatus(SAS_ID, ApplicationStatus.PENDING, ApplicationStatus.BAND_ACCEPTED))
+                    .thenReturn(1);
+
+            adapter.decideApplicationSubmission(SAS_ID, DECIDER_ID, true);
+
+            verify(sasRepository).transitionStatus(SAS_ID, ApplicationStatus.PENDING, ApplicationStatus.BAND_ACCEPTED);
+        }
+
+        @Test
         @DisplayName("수락하면 PENDING -> BAND_ACCEPTED로 1회 전이하고 결과의 모든 필드를 매핑한다")
         void approves() {
             SessionApplicationSubmission target = submission(SAS_ID,
@@ -404,6 +419,20 @@ class UserAdapterTest {
     class FindRecruitmentsByBandId {
 
         @Test
+        void passesSevenDayCutoffUsingTheSameCurrentTime() {
+            when(srRepository.findClosedRecruitmentIdsByBandId(eq(BAND_ID), any(), any(), any(), any(Pageable.class)))
+                    .thenReturn(List.of());
+            adapter.findRecruitmentsByBandId(BAND_ID, RecruitmentStatusFilter.CLOSE, 20L, 10);
+
+            var now = ArgumentCaptor.forClass(LocalDateTime.class);
+            var cutoff = ArgumentCaptor.forClass(LocalDateTime.class);
+            var pageable = ArgumentCaptor.forClass(Pageable.class);
+            verify(srRepository).findClosedRecruitmentIdsByBandId(eq(BAND_ID), now.capture(), cutoff.capture(), eq(20L), pageable.capture());
+            assertThat(cutoff.getValue()).isEqualTo(now.getValue().minusDays(7));
+            assertThat(pageable.getValue().getPageSize()).isEqualTo(11);
+        }
+
+        @Test
         @DisplayName("OPEN 필터는 진행 중 공고 쿼리를 쓰고, 지원자 조회는 페이지의 공고 ID 전체로 정확히 1회만 한다")
         void queriesApplicantsOnceForWholePage() {
             when(srRepository.findOpenRecruitmentIdsByBandId(eq(BAND_ID), any(), any(), any(Pageable.class)))
@@ -425,7 +454,7 @@ class UserAdapterTest {
             assertThat(ids.getValue()).containsExactly(31L, 32L);
 
             verify(srRepository, never())
-                    .findClosedRecruitmentIdsByBandId(anyLong(), any(), any(), any(Pageable.class));
+                    .findClosedRecruitmentIdsByBandId(anyLong(), any(), any(), any(), any(Pageable.class));
 
             assertThat(page.getItems()).extracting(SessionRecruitmentResponse::recruitmentPostId)
                     .containsExactly(31L, 32L);
@@ -457,13 +486,13 @@ class UserAdapterTest {
         @Test
         @DisplayName("CLOSE 필터는 마감 공고 쿼리를 쓰고 진행 중 공고 쿼리는 호출하지 않는다")
         void usesClosedQueryForCloseFilter() {
-            when(srRepository.findClosedRecruitmentIdsByBandId(eq(BAND_ID), any(), any(), any(Pageable.class)))
+            when(srRepository.findClosedRecruitmentIdsByBandId(eq(BAND_ID), any(), any(), any(), any(Pageable.class)))
                     .thenReturn(List.of());
 
             adapter.findRecruitmentsByBandId(BAND_ID, RecruitmentStatusFilter.CLOSE, null, 10);
 
             verify(srRepository, times(1))
-                    .findClosedRecruitmentIdsByBandId(eq(BAND_ID), any(), any(), any(Pageable.class));
+                    .findClosedRecruitmentIdsByBandId(eq(BAND_ID), any(), any(), any(), any(Pageable.class));
             verify(srRepository, never())
                     .findOpenRecruitmentIdsByBandId(anyLong(), any(), any(), any(Pageable.class));
         }

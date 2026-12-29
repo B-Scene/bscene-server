@@ -478,7 +478,7 @@ public interface MyPageApi {
     );
 
     @Operation(tags = "마이", summary = "받은 세션 지원 조회",
-            description = "활성 밴드의 공고별 지원자를 반환합니다. status는 OPEN(진행 중) 또는 CLOSE(마감)입니다.",
+            description = "활성 밴드의 받은 지원 내역을 조회합니다. OPEN은 진행 중 공고, CLOSE는 마감 후 7일 미만인 공고만 반환합니다. 마감 시각부터 7일이 되는 순간 목록에서 제외하며 DB 데이터는 삭제하지 않습니다.",
             security = @SecurityRequirement(name = "bearerAuth"))
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "성공",
