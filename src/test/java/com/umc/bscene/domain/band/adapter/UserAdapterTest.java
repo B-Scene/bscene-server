@@ -203,12 +203,46 @@ class UserAdapterTest {
     class RegisterSessionMember {
 
         @Test
+        void failsInsteadOfSilentlyConfirmingMembershipWithoutProfile() {
+            User applicant = StreamFixtures.bandUser(USER_ID);
+            BandMember existing = member(1L, band(BAND_ID, "band", null), null,
+                    BandMemberStatus.ACCEPTED, BandMemberType.SESSION);
+            when(bandMemberRepository.findForSessionRegistration(BAND_ID, USER_ID))
+                    .thenReturn(Optional.of(existing));
+
+            assertBandError(() -> adapter.registerSessionMember(BAND_ID, applicant, "session", Part.BASS),
+                    BandErrorCode.BAND_MEMBER_PROFILE_NOT_FOUND);
+            verifyNoInteractions(bandRepository, bandMemberProfileRepository);
+        }
+
+        @Test
+        void convertsInvitationToSessionMembership() {
+            User applicant = StreamFixtures.bandUser(USER_ID);
+            Band band = band(BAND_ID, "band", null);
+            BandMember invitation = member(1L, band, null,
+                    BandMemberStatus.INVITED, BandMemberType.MEMBER);
+            BandMemberProfile saved = profile(11L, "session", Part.BASS, false);
+            when(bandMemberRepository.findForSessionRegistration(BAND_ID, USER_ID))
+                    .thenReturn(Optional.of(invitation));
+            when(bandRepository.findById(BAND_ID)).thenReturn(Optional.of(band));
+            when(bandMemberProfileRepository.save(any(BandMemberProfile.class))).thenReturn(saved);
+
+            assertThat(adapter.registerSessionMember(BAND_ID, applicant, "session", Part.BASS)).isEqualTo(11L);
+
+            assertThat(invitation.getStatus()).isEqualTo(BandMemberStatus.ACCEPTED);
+            assertThat(invitation.getMemberType()).isEqualTo(BandMemberType.SESSION);
+            assertThat(invitation.getBandMemberProfile()).isSameAs(saved);
+            assertThat(saved.getActive()).isFalse();
+            verify(bandMemberRepository, never()).save(any());
+        }
+
+        @Test
         @DisplayName("프로필과 멤버를 각각 1회 저장하고, 프로필은 지원서의 닉네임·파트로 pre-fill 되며 active는 false다")
         void savesProfileAndMember() {
             User applicant = StreamFixtures.bandUser(USER_ID);
             Band band = band(BAND_ID, "밴드A", "https://cdn.test/band.jpg");
             BandMemberProfile persistedProfile = profile(11L, "지원닉", Part.BASS, false);
-            when(bandMemberRepository.existsByBand_IdAndUser_Id(BAND_ID, USER_ID)).thenReturn(false);
+            when(bandMemberRepository.findForSessionRegistration(BAND_ID, USER_ID)).thenReturn(Optional.empty());
             when(bandRepository.findById(BAND_ID)).thenReturn(Optional.of(band));
             when(bandMemberProfileRepository.save(any(BandMemberProfile.class)))
                     .thenReturn(persistedProfile);
@@ -238,14 +272,17 @@ class UserAdapterTest {
         }
 
         @Test
-        @DisplayName("이미 소속된 유저면 아무 것도 저장하지 않고 null을 반환한다")
+        @DisplayName("Reuses the existing accepted membership and profile")
         void shortCircuitsWhenAlreadyMember() {
             User applicant = StreamFixtures.bandUser(USER_ID);
-            when(bandMemberRepository.existsByBand_IdAndUser_Id(BAND_ID, USER_ID)).thenReturn(true);
+            BandMemberProfile existingProfile = profile(11L, "existing", Part.BASS, true);
+            BandMember existing = member(1L, band(BAND_ID, "band", null), existingProfile,
+                    BandMemberStatus.ACCEPTED, BandMemberType.MEMBER);
+            when(bandMemberRepository.findForSessionRegistration(BAND_ID, USER_ID)).thenReturn(Optional.of(existing));
 
             Long profileId = adapter.registerSessionMember(BAND_ID, applicant, "지원닉", Part.BASS);
 
-            assertThat(profileId).isNull();
+            assertThat(profileId).isEqualTo(11L);
             verify(bandMemberRepository, never()).save(any());
             verifyNoInteractions(bandRepository, bandMemberProfileRepository);
         }
@@ -254,7 +291,7 @@ class UserAdapterTest {
         @DisplayName("밴드가 없으면 BAND_NOT_FOUND이고 프로필·멤버 모두 저장하지 않는다")
         void failsWhenBandMissing() {
             User applicant = StreamFixtures.bandUser(USER_ID);
-            when(bandMemberRepository.existsByBand_IdAndUser_Id(BAND_ID, USER_ID)).thenReturn(false);
+            when(bandMemberRepository.findForSessionRegistration(BAND_ID, USER_ID)).thenReturn(Optional.empty());
             when(bandRepository.findById(BAND_ID)).thenReturn(Optional.empty());
 
             assertBandError(() -> adapter.registerSessionMember(BAND_ID, applicant, "지원닉", Part.BASS),
