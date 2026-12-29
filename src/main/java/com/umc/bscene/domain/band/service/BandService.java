@@ -314,6 +314,7 @@ public class BandService {
     public List<BandMemberResponse> getMembers(Long userId, Long bandId) {
         Band band = getBand(bandId);
         validateVisible(band, userId);
+        validateManager(band, userId, BandErrorCode.BAND_PERMISSION_DENIED);
 
         return bandMemberRepository.findWithProfileByBand_IdOrderByIdAsc(bandId).stream()
                 .map(BandMemberResponse::from)
@@ -321,10 +322,11 @@ public class BandService {
     }
 
     // 초대 대상 닉네임 검색
-    public List<BandMemberSearchItem> searchInviteTargets(Long bandId, String keyword) {
+    public List<BandMemberSearchItem> searchInviteTargets(Long userId, Long bandId, String keyword) {
         String normalizedKeyword = validateAndNormalizeSearchKeyword(keyword);
 
-        getBand(bandId);
+        Band band = getBand(bandId);
+        validateManager(band, userId, BandErrorCode.BAND_MEMBER_INVITE_FORBIDDEN);
 
         // 탈퇴 회원은 이름이 "탈퇴한 사용자"로 바뀌어 남으므로 활동 중인 계정만 후보로 보여준다
         List<User> users = userRepository.findByNameContaining(normalizedKeyword).stream()

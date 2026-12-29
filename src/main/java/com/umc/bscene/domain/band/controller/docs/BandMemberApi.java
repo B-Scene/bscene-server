@@ -82,7 +82,7 @@ public interface BandMemberApi {
     );
 
     @Operation(tags = "밴드모드_내밴드(밴드 프로필)", summary = "밴드 멤버 목록 조회",
-            description = "멤버 목록과 각 멤버의 파트, 역할 및 상태를 조회합니다.",
+            description = "오너 또는 가입 완료 MEMBER만 초대 대기자를 포함한 멤버 목록을 조회할 수 있습니다. SESSION 및 비소속자는 접근할 수 없습니다.",
             security = @SecurityRequirement(name = "bearerAuth"))
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "성공",
@@ -98,6 +98,11 @@ public interface BandMemberApi {
                                               "timeStamp": "2026-11-26 09:15:00"
                                             }
                                             """)
+                            })),
+            @ApiResponse(responseCode = "403", description = "권한 없음",
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(implementation = ErrorResponse.class), examples = {
+                                    @ExampleObject(name = "BAND403_3", ref = "#/components/examples/BAND403_3")
                             })),
             @ApiResponse(responseCode = "404", description = "데이터 없음",
                     content = @Content(mediaType = "application/json",
@@ -241,7 +246,7 @@ public interface BandMemberApi {
     );
 
     @Operation(tags = "밴드모드_내밴드(밴드 프로필)", summary = "초대 대상 닉네임 검색",
-            description = "닉네임을 기준으로 대상을 검색하고 초대 가능 여부를 조회합니다.",
+            description = "오너 또는 가입 완료 MEMBER만 초대 대상을 검색할 수 있습니다. SESSION 및 비소속자는 접근할 수 없습니다.",
             security = @SecurityRequirement(name = "bearerAuth"))
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "성공",
@@ -264,6 +269,11 @@ public interface BandMemberApi {
                                     @ExampleObject(name = "MEMBER400_1", ref = "#/components/examples/MEMBER400_1"),
                                     @ExampleObject(name = "COMMON_400_3", ref = "#/components/examples/COMMON_400_3")
                             })),
+            @ApiResponse(responseCode = "403", description = "권한 없음",
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(implementation = ErrorResponse.class), examples = {
+                                    @ExampleObject(name = "BAND_MEMBER_INVITE_FORBIDDEN", ref = "#/components/examples/BAND_MEMBER_INVITE_FORBIDDEN")
+                            })),
             @ApiResponse(responseCode = "404", description = "데이터 없음",
                     content = @Content(mediaType = "application/json",
                             schema = @Schema(implementation = ErrorResponse.class), examples = {
@@ -272,6 +282,7 @@ public interface BandMemberApi {
             @ApiResponse(responseCode = "401", ref = "#/components/responses/AuthenticationRequired")
     })
     ResponseEntity<SuccessResponse<List<BandMemberSearchItem>>> searchInviteTargets(
+            @Parameter(hidden = true) AuthMember authMember,
             @Parameter(example = "1") Long bandId,
             @Parameter(example = "지훈") String keyword
     );
