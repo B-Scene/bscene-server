@@ -2,6 +2,7 @@ package com.umc.bscene.domain.band.service;
 
 import com.umc.bscene.domain.auth.enums.onboarding.Genre;
 import com.umc.bscene.domain.auth.enums.onboarding.Region;
+import com.umc.bscene.domain.band.dto.BandRecommendFilter;
 import com.umc.bscene.domain.band.dto.response.BandRecommendItem;
 import com.umc.bscene.domain.band.dto.response.BandRecommendResponse;
 import com.umc.bscene.domain.band.entity.Band;
@@ -291,5 +292,80 @@ class BandRecommendationServiceV2ImplTest {
                 ArgumentCaptor.forClass(BandRecommendationExposedEvent.class);
         verify(eventPublisher).publishEvent(captor.capture());
         assertEquals(RecommendationSurface.FAN_HOME, captor.getValue().surface());
+    }
+
+    private BandRecommendResponse recommendWithFilter(Long cursor, Integer size, List<Genre> genres, List<Region> regions) {
+        return service.getRecommendedBands(USER_ID, cursor, size, true,
+                RecommendationSurface.RECOMMEND_LIST, BandRecommendFilter.of(genres, regions));
+    }
+
+    private List<Long> bandIds(BandRecommendResponse response) {
+        return response.bands().stream().map(BandRecommendItem::bandId).toList();
+    }
+
+    @Test
+    void 장르를_복수_선택하면_선호와_무관하게_선택한_장르로_후보를_조회한다() {
+        preferGenre(Genre.HARD_ROCK);
+        when(bandRepository.findByGenreIn(Set.of(Genre.JAZZ, Genre.INDIE))).thenReturn(List.of(
+                band(1L, Genre.JAZZ, Region.BUSAN), band(2L, Genre.INDIE, Region.SEOUL)));
+        stubEmptyActivityAndPopularity(List.of(1L, 2L));
+
+        BandRecommendResponse response = recommendWithFilter(null, null, List.of(Genre.JAZZ, Genre.INDIE), null);
+
+        assertEquals(Set.of(1L, 2L), Set.copyOf(bandIds(response)));
+        assertEquals("선택한 조건에 맞는 밴드", response.bands().get(0).reason());
+        assertFalse(response.fallback());
+    }
+
+    @Test
+    void 장르와_지역_필터를_함께_쓰면_둘_다_만족하는_밴드만_남는다() {
+        when(bandRepository.findByGenreIn(Set.of(Genre.JAZZ))).thenReturn(List.of(
+                band(1L, Genre.JAZZ, Region.BUSAN),
+                band(2L, Genre.JAZZ, Region.SEOUL),
+                band(3L, Genre.JAZZ, Region.DAEGU)));
+        stubEmptyActivityAndPopularity(List.of(1L, 2L));
+
+        BandRecommendResponse response =
+                recommendWithFilter(null, null, List.of(Genre.JAZZ), List.of(Region.SEOUL, Region.BUSAN));
+
+        assertEquals(Set.of(1L, 2L), Set.copyOf(bandIds(response)));
+    }
+
+    @Test
+    void 지역만_필터해도_선호_장르가_일치하는_밴드가_상위에_온다() {
+        preferGenre(Genre.HARD_ROCK);
+        when(bandRepository.findByRegionIn(Set.of(Region.SEOUL))).thenReturn(List.of(
+                band(1L, Genre.JAZZ, Region.SEOUL), band(2L, Genre.HARD_ROCK, Region.SEOUL)));
+        stubEmptyActivityAndPopularity(List.of(1L, 2L));
+
+        BandRecommendResponse firstPage = recommendWithFilter(null, 1, null, List.of(Region.SEOUL));
+        BandRecommendResponse secondPage = recommendWithFilter(firstPage.nextCursor(), 1, null, List.of(Region.SEOUL));
+
+        assertEquals(List.of(2L), bandIds(firstPage));
+        assertEquals("선호 장르 일치", firstPage.bands().get(0).reason());
+        assertEquals(List.of(1L), bandIds(secondPage));
+        assertFalse(secondPage.hasNext());
+    }
+
+    @Test
+    void 필터_결과가_없으면_인기_밴드로_채우지_않고_빈_목록을_반환한다() {
+        when(bandRepository.findByGenreIn(Set.of(Genre.JAZZ))).thenReturn(List.of());
+
+        BandRecommendResponse response = recommendWithFilter(null, null, List.of(Genre.JAZZ), List.of());
+
+        assertTrue(response.bands().isEmpty());
+        assertFalse(response.fallback());
+        verify(followRepository, org.mockito.Mockito.never()).findTopFollowedBandIds(any());
+    }
+
+    @Test
+    void 필터를_써도_팔로우한_밴드는_제외된다() {
+        when(followRepository.findBandIdsByUserId(USER_ID)).thenReturn(List.of(1L));
+        when(bandSimilarityRepository.findByBandIdIn(anyList())).thenReturn(List.of());
+        when(bandRepository.findByGenreIn(Set.of(Genre.JAZZ))).thenReturn(List.of(
+                band(1L, Genre.JAZZ, Region.BUSAN), band(2L, Genre.JAZZ, Region.BUSAN)));
+        stubEmptyActivityAndPopularity(List.of(2L));
+
+        assertEquals(List.of(2L), bandIds(recommendWithFilter(null, null, List.of(Genre.JAZZ), null)));
     }
 }

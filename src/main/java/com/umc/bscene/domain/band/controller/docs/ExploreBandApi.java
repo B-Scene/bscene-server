@@ -1,5 +1,7 @@
 package com.umc.bscene.domain.band.controller.docs;
 
+import com.umc.bscene.domain.auth.enums.onboarding.Genre;
+import com.umc.bscene.domain.auth.enums.onboarding.Region;
 import com.umc.bscene.domain.band.dto.response.BandDetailResponse;
 import com.umc.bscene.domain.band.dto.response.BandRecommendResponse;
 import com.umc.bscene.global.response.ErrorResponse;
@@ -15,13 +17,18 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import org.springframework.http.ResponseEntity;
 
+import java.util.List;
+
 public interface ExploreBandApi {
 
     @Operation(tags = "팬모드_탐색", summary = "추천 밴드 조회",
             description = "개인화 추천 밴드 목록을 조회합니다. 다음 페이지는 응답의 nextCursor를 사용합니다. "
                     + "recommendationRequestId는 페이지마다 새로 발급되며, 이 목록에서 밴드를 누르면 "
                     + "밴드 프로필·상세 조회에 그대로 전달해 주세요. fallback은 취향 기반 후보가 없어 "
-                    + "인기·신생 밴드로 채운 경우 true입니다.",
+                    + "인기·신생 밴드로 채운 경우 true입니다. "
+                    + "장르·지역 필터는 각각 여러 개 선택할 수 있으며, 같은 항목끼리는 OR, 장르와 지역 사이는 AND로 적용됩니다. "
+                    + "필터를 쓰면 선호 여부와 관계없이 조건에 맞는 밴드를 추천순으로 반환하고, 없으면 빈 목록을 반환합니다. "
+                    + "필터를 바꾸면 cursor 없이 첫 페이지부터 다시 조회하고, 다음 페이지에는 같은 필터를 함께 전달해 주세요.",
             security = @SecurityRequirement(name = "bearerAuth"), responses = {
             @ApiResponse(responseCode = "200", description = "추천 밴드 목록을 조회했습니다.", content = @Content(
                     mediaType = "application/json", schema = @Schema(implementation = ExploreApiResponseSchemas.BandRecommendResponseEnvelope.class), examples = {
@@ -73,7 +80,11 @@ public interface ExploreBandApi {
             @Parameter(hidden = true) AuthMember authMember,
             @Parameter(description = "이전 응답의 nextCursor. 첫 페이지는 생략합니다.") Long cursor,
             @Parameter(description = "페이지 크기. 기본값 및 상한은 10입니다.") Integer size,
-            @Parameter(description = "더미 밴드와 관련 콘텐츠 포함 여부. 기본값은 true입니다.") boolean withDummy
+            @Parameter(description = "더미 밴드와 관련 콘텐츠 포함 여부. 기본값은 true입니다.") boolean withDummy,
+            @Parameter(description = "장르 코드 목록 (복수 선택). 예: genre=INDIE,JAZZ 또는 genre=INDIE&genre=JAZZ. 생략하면 전체입니다.")
+            List<Genre> genres,
+            @Parameter(description = "지역 코드 목록 (복수 선택). 예: region=SEOUL,BUSAN 또는 region=SEOUL&region=BUSAN. 생략하면 전체입니다.")
+            List<Region> regions
     );
 
     @Operation(tags = "팬모드_탐색", summary = "밴드 프로필 조회",
