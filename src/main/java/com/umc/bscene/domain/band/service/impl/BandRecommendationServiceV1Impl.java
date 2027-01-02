@@ -2,6 +2,7 @@ package com.umc.bscene.domain.band.service.impl;
 
 import com.umc.bscene.domain.auth.enums.onboarding.Genre;
 import com.umc.bscene.domain.auth.enums.onboarding.Region;
+import com.umc.bscene.domain.band.dto.BandRecommendFilter;
 import com.umc.bscene.domain.band.dto.response.BandRecommendItem;
 import com.umc.bscene.domain.band.dto.response.BandRecommendResponse;
 import com.umc.bscene.domain.band.entity.Band;
@@ -59,7 +60,8 @@ public class BandRecommendationServiceV1Impl implements BandRecommendationServic
     // v1은 노출 로그를 남기지 않으므로 surface는 쓰지 않고 요청 ID도 발급하지 않는다
     @Override
     public BandRecommendResponse getRecommendedBands(
-            Long userId, Long cursor, Integer size, boolean withDummy, RecommendationSurface surface) {
+            Long userId, Long cursor, Integer size, boolean withDummy, RecommendationSurface surface,
+            BandRecommendFilter filter) {
         int pageSize = (size != null) ? size : DEFAULT_RECOMMEND_PAGE_SIZE;
         long offset = (cursor != null) ? cursor : 0;
 
@@ -75,6 +77,7 @@ public class BandRecommendationServiceV1Impl implements BandRecommendationServic
 
         List<Band> candidates = bandRepository.findAllByStatus(BandStatus.ACCEPTED).stream()
                 .filter(band -> withDummy || band.getId() > DUMMY_BAND_MAX_ID)
+                .filter(filter::matches)
                 .toList();
         List<Long> candidateIds = candidates.stream().map(Band::getId).toList();
 
@@ -93,7 +96,8 @@ public class BandRecommendationServiceV1Impl implements BandRecommendationServic
         List<BandRecommendItem> scored = candidates.stream()
                 .map(band -> BandRecommendItem.of(band, calculateScore(
                         band, preferredGenres, preferredRegions, recentPostBandIds, recentPerformanceBandIds), null))
-                .filter(item -> item.score() >= MIN_RECOMMEND_SCORE)
+                // 필터를 직접 고른 경우 취향 점수가 낮아도 조건에 맞는 밴드는 보여준다
+                .filter(item -> filter.isActive() || item.score() >= MIN_RECOMMEND_SCORE)
                 .sorted(Comparator.comparingDouble(BandRecommendItem::score).reversed()
                         .thenComparing(Comparator.comparingLong(BandRecommendItem::bandId).reversed()))
                 .toList();

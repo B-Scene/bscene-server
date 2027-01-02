@@ -1,8 +1,11 @@
 package com.umc.bscene.domain.band.controller;
 
+import com.umc.bscene.domain.auth.enums.onboarding.Genre;
+import com.umc.bscene.domain.auth.enums.onboarding.Region;
 import com.umc.bscene.domain.band.controller.docs.BandProfileApi;
 import com.umc.bscene.domain.band.controller.docs.MyBandApi;
 import com.umc.bscene.domain.band.controller.docs.ExploreBandApi;
+import com.umc.bscene.domain.band.dto.BandRecommendFilter;
 import com.umc.bscene.domain.band.dto.FollowerBlock;
 import com.umc.bscene.domain.band.dto.request.BandCreateRequest;
 import com.umc.bscene.domain.band.dto.request.BandOwnerTransferRequest;
@@ -15,6 +18,7 @@ import com.umc.bscene.domain.band.dto.response.BandResponse;
 import com.umc.bscene.domain.band.response.code.BandSuccessCode;
 import com.umc.bscene.domain.band.service.BandRecommendationService;
 import com.umc.bscene.domain.band.service.BandService;
+import com.umc.bscene.domain.recommendation.enums.RecommendationSurface;
 import com.umc.bscene.domain.recommendation.service.InteractionService;
 import com.umc.bscene.global.response.CursorPage;
 import com.umc.bscene.global.response.SuccessResponse;
@@ -35,6 +39,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 @RestController
 @Validated
@@ -63,14 +69,19 @@ public class BandController implements MyBandApi, BandProfileApi, ExploreBandApi
 
     // 밴드 추천 목록 조회 API
     // withDummy=false면 더미 밴드(운영 DB 시드 id 1~474)를 추천 후보에서 제외, 생략·true면 전체 (기존 호환)
+    // genre·region은 탐색 검색과 같은 이름·형식으로 복수 선택 가능 (같은 항목은 OR, 항목 간은 AND), 생략하면 필터 없음
     @GetMapping("/recommendations")
     public ResponseEntity<SuccessResponse<BandRecommendResponse>> getRecommendedBands(
             @AuthenticationPrincipal AuthMember authMember,
             @RequestParam(required = false) Long cursor,
             @RequestParam(required = false) Integer size,
-            @RequestParam(defaultValue = "true") boolean withDummy
+            @RequestParam(defaultValue = "true") boolean withDummy,
+            @RequestParam(name = "genre", required = false) List<Genre> genres,
+            @RequestParam(name = "region", required = false) List<Region> regions
     ) {
-        BandRecommendResponse response = bandRecommendationService.getRecommendedBands(authMember.getUser().getId(), cursor, size, withDummy);
+        BandRecommendResponse response = bandRecommendationService.getRecommendedBands(
+                authMember.getUser().getId(), cursor, size, withDummy,
+                RecommendationSurface.RECOMMEND_LIST, BandRecommendFilter.of(genres, regions));
         SuccessResponse<BandRecommendResponse> successResponse = SuccessResponse.of(
                 response,
                 BandSuccessCode.BAND_RECOMMEND_LIST_GET_SUCCESS

@@ -2,6 +2,7 @@ package com.umc.bscene.domain.band.service;
 
 import com.umc.bscene.domain.auth.enums.onboarding.Genre;
 import com.umc.bscene.domain.auth.enums.onboarding.Region;
+import com.umc.bscene.domain.band.dto.BandRecommendFilter;
 import com.umc.bscene.domain.band.dto.response.BandRecommendItem;
 import com.umc.bscene.domain.band.dto.response.BandRecommendResponse;
 import com.umc.bscene.domain.band.entity.Band;
@@ -11,6 +12,7 @@ import com.umc.bscene.domain.band.service.impl.BandRecommendationServiceV1Impl;
 import com.umc.bscene.domain.performance.enums.PerformanceStatus;
 import com.umc.bscene.domain.performance.repository.PerformanceRepository;
 import com.umc.bscene.domain.post.repository.PostRepository;
+import com.umc.bscene.domain.recommendation.enums.RecommendationSurface;
 import com.umc.bscene.domain.user.entity.User;
 import com.umc.bscene.domain.user.entity.UserGenres;
 import com.umc.bscene.domain.user.entity.UserRegions;
@@ -200,5 +202,20 @@ class BandRecommendationServiceV1ImplTest {
         BandRecommendResponse response = service.getRecommendedBands(USER_ID, null, null);
 
         assertEquals(2, response.bands().size());
+    }
+
+    @Test
+    void 필터를_쓰면_최소점수와_무관하게_조건에_맞는_밴드만_반환한다() {
+        preferredGenre(Genre.HARD_ROCK);
+        when(bandRepository.findAllByStatus(BandStatus.ACCEPTED)).thenReturn(List.of(
+                band(1L, Genre.JAZZ, Region.SEOUL),
+                band(2L, Genre.JAZZ, Region.BUSAN),
+                band(3L, Genre.HARD_ROCK, Region.SEOUL)));
+
+        BandRecommendResponse response = service.getRecommendedBands(
+                USER_ID, null, null, true, RecommendationSurface.RECOMMEND_LIST,
+                BandRecommendFilter.of(List.of(Genre.JAZZ), List.of(Region.SEOUL)));
+
+        assertEquals(List.of(1L), response.bands().stream().map(BandRecommendItem::bandId).toList());
     }
 }

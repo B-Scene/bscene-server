@@ -2,6 +2,7 @@ package com.umc.bscene.domain.band.service.impl;
 
 import com.umc.bscene.domain.auth.enums.onboarding.Genre;
 import com.umc.bscene.domain.auth.enums.onboarding.Region;
+import com.umc.bscene.domain.band.dto.BandRecommendFilter;
 import com.umc.bscene.domain.band.dto.response.BandRecommendItem;
 import com.umc.bscene.domain.band.dto.response.BandRecommendResponse;
 import com.umc.bscene.domain.band.entity.Band;
@@ -124,6 +125,8 @@ public class BandRecommendationServiceV2Impl implements BandRecommendationServic
     private static final String REASON_ACTIVITY = "최근 활동 있는 밴드";
     private static final String REASON_NEW_BAND = "새로 등록된 밴드";
     private static final String REASON_POPULAR = "요즘 인기있는 밴드";
+    // 필터로만 걸려 취향·활동 신호가 전혀 없는 밴드의 reason
+    private static final String REASON_FILTER = "선택한 조건에 맞는 밴드";
 
     private final BandRepository bandRepository;
     private final FollowRepository followRepository;
@@ -139,7 +142,8 @@ public class BandRecommendationServiceV2Impl implements BandRecommendationServic
 
     @Override
     public BandRecommendResponse getRecommendedBands(
-            Long userId, Long cursor, Integer size, boolean withDummy, RecommendationSurface surface) {
+            Long userId, Long cursor, Integer size, boolean withDummy, RecommendationSurface surface,
+            BandRecommendFilter filter) {
         int limit = (size != null) ? Math.min(size, RECOMMEND_LIMIT) : RECOMMEND_LIMIT;
 
         User user = userRepository.getReferenceById(userId);
@@ -185,11 +189,16 @@ public class BandRecommendationServiceV2Impl implements BandRecommendationServic
                 .map(bs -> bs.getSimilarBand().getId())
                 .collect(Collectors.toSet());
 
-        Map<Long, Band> candidateBands = collectCandidateBands(preferredGenres, preferredRegions, similarityWeightedSumByBandId);
+        // 필터가 있으면 취향 후보 안에서 거르지 않고 조건에 맞는 밴드 전체를 후보로 삼는다.
+        // (선호하지 않는 장르를 필터로 골라도 결과가 나와야 한다. 취향은 점수·정렬에만 반영)
+        Map<Long, Band> candidateBands = filter.isActive()
+                ? collectFilteredBands(filter)
+                : collectCandidateBands(preferredGenres, preferredRegions, similarityWeightedSumByBandId);
         followedBandIdSet.forEach(candidateBands::remove);
 
         // 콜드스타트 폴백 : 장르/지역/유사도 어느 쪽으로도 후보가 안 나오면 인기/신생 밴드로 채운다.
-        ColdStartFallback coldStartFallback = candidateBands.isEmpty()
+        // 필터 결과가 없을 때는 조건에 안 맞는 밴드로 채우지 않고 빈 목록을 그대로 준다.
+        ColdStartFallback coldStartFallback = candidateBands.isEmpty() && !filter.isActive()
                 ? collectColdStartFallback(followedBandIdSet)
                 : ColdStartFallback.EMPTY;
         coldStartFallback.bands().forEach(band -> candidateBands.put(band.getId(), band));
@@ -251,7 +260,9 @@ public class BandRecommendationServiceV2Impl implements BandRecommendationServic
         int toIndex = (int) Math.min(offset + limit, total);
 
         List<BandRecommendItem> items = scored.subList(fromIndex, toIndex).stream()
-                .map(sb -> BandRecommendItem.of(sb.band(), sb.score(), sb.reason()))
+                .map(sb -> BandRecommendItem.of(
+                        sb.band(), sb.score(),
+                        sb.reason() == null && filter.isActive() ? REASON_FILTER : sb.reason()))
                 .toList();
 
         boolean hasNext = toIndex < total;
@@ -287,6 +298,19 @@ public class BandRecommendationServiceV2Impl implements BandRecommendationServic
         }
 
         return candidateBands;
+    }
+
+    // 필터 조건에 맞는 검수 통과 밴드 전체를 모은다. 한 항목으로 조회한 뒤 나머지 항목은 메모리에서 거른다.
+    private Map<Long, Band> collectFilteredBands(BandRecommendFilter filter) {
+        List<Band> bands = filter.genres().isEmpty()
+                ? bandRepository.findByRegionIn(filter.regions())
+                : bandRepository.findByGenreIn(filter.genres());
+
+        Map<Long, Band> filteredBands = new LinkedHashMap<>();
+        bands.stream()
+                .filter(filter::matches)
+                .forEach(band -> filteredBands.put(band.getId(), band));
+        return filteredBands;
     }
 
     private ScoredBand score(
